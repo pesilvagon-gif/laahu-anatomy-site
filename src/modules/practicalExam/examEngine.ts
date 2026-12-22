@@ -5,6 +5,11 @@ import type {
   MuscleAnatomyEntry
 } from "../../types/anatomy";
 import { lookupMuscleAnatomy } from "../../data/muscleAnatomy";
+import {
+  formatVisceraInnervationSummary,
+  formatVisceraVascularizationSummary,
+  lookupVisceraAnatomy
+} from "../../data/visceraAnatomy";
 import { getDisplayNamePtBr } from "../../lib/anatomyPtBr";
 import { foldAnatomyText } from "../../data/neurovascular";
 import type {
@@ -47,6 +52,7 @@ export const EXAM_MODE_LABELS: Record<ExamMode, string> = {
 
 export const ADVANCED_FIELDS: AdvancedField[] = [
   "innervation",
+  "vascularization",
   "origin",
   "insertion",
   "action"
@@ -60,6 +66,10 @@ export const ADVANCED_FIELD_META: Record<
     label: "Inervação",
     prompt: "Qual é a inervação da estrutura destacada?"
   },
+  vascularization: {
+    label: "Vascularização",
+    prompt: "Qual é a vascularização principal da estrutura destacada?"
+  },
   origin: {
     label: "Origem",
     prompt: "Qual é a origem da estrutura destacada?"
@@ -69,8 +79,8 @@ export const ADVANCED_FIELD_META: Record<
     prompt: "Qual é a inserção da estrutura destacada?"
   },
   action: {
-    label: "Ação",
-    prompt: "Qual é a ação principal da estrutura destacada?"
+    label: "Função / Ação",
+    prompt: "Qual é a função / ação principal da estrutura destacada?"
   }
 };
 
@@ -275,6 +285,7 @@ function buildBasicQuestions(
 
 interface AdvancedCandidateGroup {
   key: string;
+  kind: "muscle" | "viscera";
   entry: MuscleAnatomyEntry;
   items: BasicCandidate[];
   fields: AdvancedField[];
@@ -296,23 +307,55 @@ function buildAdvancedGroups(
 
   for (const item of catalog) {
     if (!isBasicEligible(item)) continue;
-    if (item.system !== "Muscular") continue;
     if (!matchesExamRegion(item, filter)) continue;
 
-    const { key, entry } = lookupMuscleAnatomy(item.name, item.anatomical_name);
-    if (!entry) continue;
+    if (item.system === "Muscular") {
+      const { key, entry } = lookupMuscleAnatomy(item.name, item.anatomical_name);
+      if (!entry) continue;
 
-    const fields = ADVANCED_FIELDS.filter(
-      (field) => getAdvancedFieldValue(entry, field).length > 0
-    );
-    if (fields.length === 0) continue;
+      const muscleFields: AdvancedField[] = ["innervation", "origin", "insertion", "action"];
+      const fields = muscleFields.filter(
+        (field) => getAdvancedFieldValue(entry, field).length > 0
+      );
+      if (fields.length === 0) continue;
 
-    let group = byKey.get(key);
-    if (!group) {
-      group = { key, entry, items: [], fields };
-      byKey.set(key, group);
+      const groupKey = `m:${key}`;
+      let group = byKey.get(groupKey);
+      if (!group) {
+        group = { key: groupKey, kind: "muscle", entry, items: [], fields };
+        byKey.set(groupKey, group);
+      }
+      group.items.push({ item, label: getStructureDisplayLabel(item) });
+      continue;
     }
-    group.items.push({ item, label: getStructureDisplayLabel(item) });
+
+    if (item.system === "Visceral" || item.system === "Lymphoid" || item.region === "Heart") {
+      const vLookup = lookupVisceraAnatomy(item.name, item.anatomical_name, item.system);
+      if (!vLookup.entry) continue;
+
+      const syntheticEntry: MuscleAnatomyEntry = {
+        namePt: vLookup.entry.namePt,
+        latinName: vLookup.entry.latinName,
+        origin: "",
+        insertion: "",
+        innervation: formatVisceraInnervationSummary(vLookup.entry),
+        vascularization: formatVisceraVascularizationSummary(vLookup.entry),
+        action: vLookup.entry.funcao
+      };
+      const visceraFields: AdvancedField[] = ["action", "vascularization", "innervation"];
+      const fields = visceraFields.filter(
+        (field) => getAdvancedFieldValue(syntheticEntry, field).length > 0
+      );
+      if (fields.length === 0) continue;
+
+      const groupKey = `v:${vLookup.key}`;
+      let group = byKey.get(groupKey);
+      if (!group) {
+        group = { key: groupKey, kind: "viscera", entry: syntheticEntry, items: [], fields };
+        byKey.set(groupKey, group);
+      }
+      group.items.push({ item, label: getStructureDisplayLabel(item) });
+    }
   }
 
   return Array.from(byKey.values());

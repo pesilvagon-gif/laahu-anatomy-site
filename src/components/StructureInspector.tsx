@@ -15,6 +15,7 @@ import {
   extractLaterality,
   lookupMuscleAnatomy
 } from "../data/muscleAnatomy";
+import { lookupVisceraAnatomy } from "../data/visceraAnatomy";
 import {
   getDisplayNamePtBr,
   translateRegionPtBr,
@@ -36,7 +37,7 @@ interface StructureInspectorProps {
   seeThroughSelected: boolean;
   multiSelectMode: boolean;
   hideName?: boolean;
-  hiddenField?: "origin" | "insertion" | "innervation" | "action" | null;
+  hiddenField?: "origin" | "insertion" | "innervation" | "vascularization" | "action" | null;
   lockSelectionControls?: boolean;
   onSelectTab: (id: string) => void;
   onRemoveItem: (id: string) => void;
@@ -119,7 +120,14 @@ export function StructureInspector({
   const activeItem =
     selectedItems.find((item) => item.id === activeId) ?? selectedItems[0];
 
-  const { entry } = lookupMuscleAnatomy(activeItem.name, activeItem.anatomical_name);
+  const visceraLookup =
+    activeItem.system !== "Muscular"
+      ? lookupVisceraAnatomy(activeItem.name, activeItem.anatomical_name, activeItem.system)
+      : { key: "", entry: null };
+  const visceraEntry = visceraLookup.entry;
+  const { entry } = visceraEntry
+    ? { entry: null }
+    : lookupMuscleAnatomy(activeItem.name, activeItem.anatomical_name);
   const laterality = extractLaterality(activeItem.name, activeItem.side);
 
   const displayNamePt = getDisplayNamePtBr(activeItem.name, {
@@ -128,6 +136,7 @@ export function StructureInspector({
     fallbackName: activeItem.anatomical_name
   });
   const displayLatin =
+    visceraEntry?.latinName ??
     entry?.latinName ??
     (activeItem.latin_name && activeItem.latin_name !== "—" ? activeItem.latin_name : null);
 
@@ -358,7 +367,152 @@ export function StructureInspector({
                 )}
               </div>
 
-              {entry ? (
+              {visceraEntry ? (
+                <dl className="space-y-2.5 border-t border-slate-800/90 pt-3 text-xs">
+                  {visceraLookup.substructureNote && (
+                    <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/[0.07] px-2.5 py-1.5 text-[10.5px] leading-snug text-cyan-200">
+                      {visceraLookup.substructureNote}
+                    </div>
+                  )}
+
+                  <div className="flex items-start gap-1.5 px-0.5 text-[10px] leading-snug text-slate-400">
+                    <Info className="mt-0.5 h-3 w-3 shrink-0 text-fuchsia-300" />
+                    <span>
+                      Vasos e nervos em destaque são clicáveis: realçam no 3D o trajeto e as
+                      estruturas relacionadas.
+                    </span>
+                  </div>
+
+                  {/* Função */}
+                  {hiddenField === "action" ? (
+                    <div className="rounded-lg border border-dashed border-fuchsia-500/40 bg-fuchsia-500/[0.06] p-2.5">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                        Função
+                      </dt>
+                      <dd className="mt-0.5 text-[11px] italic leading-relaxed text-slate-400">
+                        Oculto durante a questão — responda para revelar.
+                      </dd>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                        Função
+                      </dt>
+                      <dd className="mt-1 leading-relaxed text-slate-100">
+                        {visceraEntry.funcao}
+                      </dd>
+                    </div>
+                  )}
+
+                  {/* Vascularização (segmentada por porção/circulação + drenagem venosa) */}
+                  {hiddenField === "vascularization" ? (
+                    <div className="rounded-lg border border-dashed border-fuchsia-500/40 bg-fuchsia-500/[0.06] p-2.5">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-rose-300">
+                        Vascularização
+                      </dt>
+                      <dd className="mt-0.5 text-[11px] italic leading-relaxed text-slate-400">
+                        Oculto durante a questão — responda para revelar.
+                      </dd>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-rose-300">
+                        Vascularização
+                      </dt>
+                      <dd className="mt-1.5 space-y-1.5 leading-relaxed text-slate-100">
+                        <ul className="space-y-1.5">
+                          {visceraEntry.vascularSegments.map((seg, idx) => (
+                            <li
+                              key={idx}
+                              className="rounded-md border border-rose-500/15 bg-rose-500/[0.04] px-2 py-1.5"
+                            >
+                              <span className="block text-[10.5px] font-semibold text-rose-200">
+                                {seg.portion}
+                              </span>
+                              <span className="mt-0.5 block text-[11.5px] text-slate-100">
+                                <NeurovascularRichText
+                                  text={seg.vessels}
+                                  system="Vascular"
+                                  onTargetClick={onHighlightNeurovascular}
+                                  interactive={!lockSelectionControls}
+                                />
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        <div className="border-t border-slate-800/70 pt-1.5 text-[11px] text-slate-300">
+                          <span className="font-semibold text-sky-300">Drenagem venosa: </span>
+                          <NeurovascularRichText
+                            text={visceraEntry.venousDrainage}
+                            system="Vascular"
+                            onTargetClick={onHighlightNeurovascular}
+                            interactive={!lockSelectionControls}
+                          />
+                        </div>
+                      </dd>
+                    </div>
+                  )}
+
+                  {/* Inervação (Parassimpática + Simpática + Plexos) */}
+                  {hiddenField === "innervation" ? (
+                    <div className="rounded-lg border border-dashed border-fuchsia-500/40 bg-fuchsia-500/[0.06] p-2.5">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                        Inervação
+                      </dt>
+                      <dd className="mt-0.5 text-[11px] italic leading-relaxed text-slate-400">
+                        Oculto durante a questão — responda para revelar.
+                      </dd>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                        Inervação Autonômica
+                      </dt>
+                      <dd className="mt-1.5 space-y-1.5 leading-relaxed text-slate-100">
+                        <div className="rounded-md border border-emerald-500/20 bg-emerald-500/[0.05] px-2 py-1.5">
+                          <span className="block text-[10.5px] font-semibold text-emerald-300">
+                            Parassimpática
+                          </span>
+                          <span className="mt-0.5 block text-[11.5px] text-slate-100">
+                            <NeurovascularRichText
+                              text={visceraEntry.innervation.parasympathetic}
+                              system="Nervous"
+                              onTargetClick={onHighlightNeurovascular}
+                              interactive={!lockSelectionControls}
+                            />
+                          </span>
+                        </div>
+                        <div className="rounded-md border border-amber-500/20 bg-amber-500/[0.05] px-2 py-1.5">
+                          <span className="block text-[10.5px] font-semibold text-amber-300">
+                            Simpática
+                          </span>
+                          <span className="mt-0.5 block text-[11.5px] text-slate-100">
+                            <NeurovascularRichText
+                              text={visceraEntry.innervation.sympathetic}
+                              system="Nervous"
+                              onTargetClick={onHighlightNeurovascular}
+                              interactive={!lockSelectionControls}
+                            />
+                          </span>
+                        </div>
+                        {visceraEntry.innervation.plexus && (
+                          <div className="border-t border-slate-800/70 pt-1.5 text-[11px] text-slate-300">
+                            <span className="font-semibold text-slate-200">
+                              Plexo / Sensibilidade:{" "}
+                            </span>
+                            <NeurovascularRichText
+                              text={visceraEntry.innervation.plexus}
+                              system="Nervous"
+                              onTargetClick={onHighlightNeurovascular}
+                              interactive={!lockSelectionControls}
+                            />
+                          </div>
+                        )}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              ) : entry ? (
                 <dl className="space-y-2.5 border-t border-slate-800/90 pt-3 text-xs">
                   <div className="flex items-start gap-1.5 px-0.5 text-[10px] leading-snug text-slate-400">
                     <Info className="mt-0.5 h-3 w-3 shrink-0 text-fuchsia-300" />

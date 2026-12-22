@@ -1,5 +1,11 @@
 import type { AnatomyNodeMeta } from "../types/anatomy";
 import { MUSCLE_ANATOMY_DB, normalizeZAnatomyId } from "./muscleAnatomy";
+import {
+  VISCERA_ANATOMY_DB,
+  formatVisceraInnervationSummary,
+  formatVisceraVascularizationSummary,
+  lookupVisceraAnatomy
+} from "./visceraAnatomy";
 
 export type NeurovascularSystem = "Nervous" | "Vascular";
 
@@ -724,6 +730,183 @@ export const NEUROVASCULAR_TARGETS: NeurovascularTarget[] = [
     ],
     musclePatterns: ["arteria mesenterica superior", "mesenterica superior"],
     glbNames: ["superior-mesenteric-artery", "superior-mesenteric-vein"]
+  },
+  {
+    id: "inferior-mesenteric-artery",
+    label: "Artéria Mesentérica Inferior (AMI)",
+    system: "Vascular",
+    textPatterns: [
+      "artéria mesentérica inferior (ami)",
+      "artéria mesentérica inferior",
+      "mesentérica inferior"
+    ],
+    musclePatterns: ["arteria mesenterica inferior", "mesenterica inferior"],
+    glbNames: ["inferior-mesenteric-artery", "inferior-mesenteric-vein"]
+  },
+  {
+    id: "coeliac-trunk",
+    label: "Tronco Celíaco",
+    system: "Vascular",
+    textPatterns: ["tronco celíaco"],
+    musclePatterns: ["tronco celiaco"],
+    glbNames: ["coeliac-trunk"]
+  },
+  {
+    id: "splenic-artery",
+    label: "Artéria Esplênica",
+    system: "Vascular",
+    textPatterns: ["artéria esplênica", "esplênica"],
+    musclePatterns: ["arteria esplenica"],
+    glbNames: ["splenic-artery", "splenic-vein"]
+  },
+  {
+    id: "left-gastric-artery",
+    label: "Artéria Gástrica Esquerda",
+    system: "Vascular",
+    textPatterns: ["artéria gástrica esquerda", "gástrica esquerda"],
+    musclePatterns: ["gastrica esquerda"],
+    glbNames: ["left-gastric-artery"]
+  },
+  {
+    id: "proper-hepatic-artery",
+    label: "Artéria Hepática Própria",
+    system: "Vascular",
+    textPatterns: ["artéria hepática própria", "artéria hepática comum", "hepática própria"],
+    musclePatterns: ["hepatica propria", "hepatica comum"],
+    glbNames: ["proper-hepatic-artery", "common-hepatic-artery"]
+  },
+  {
+    id: "hepatic-portal-vein",
+    label: "Veia Porta Hepática",
+    system: "Vascular",
+    textPatterns: ["veia porta hepática", "veia porta"],
+    musclePatterns: ["veia porta"],
+    glbNames: ["hepatic-portal-vein"]
+  },
+  {
+    id: "gastroduodenal-artery",
+    label: "Artéria Gastroduodenal",
+    system: "Vascular",
+    textPatterns: ["artéria gastroduodenal", "gastroduodenal"],
+    musclePatterns: ["gastroduodenal"],
+    glbNames: ["gastroduodenal-artery"]
+  },
+  {
+    id: "left-colic-artery",
+    label: "Artéria Cólica Esquerda",
+    system: "Vascular",
+    textPatterns: ["artéria cólica esquerda"],
+    musclePatterns: ["colica esquerda"],
+    glbNames: ["left-colic-artery"]
+  },
+  {
+    id: "middle-colic-artery",
+    label: "Artéria Cólica Média",
+    system: "Vascular",
+    textPatterns: ["artéria cólica média"],
+    musclePatterns: ["colica media"],
+    glbNames: ["middle-colic-artery", "middle-colic-vein"]
+  },
+  {
+    id: "right-colic-artery",
+    label: "Artéria Cólica Direita",
+    system: "Vascular",
+    textPatterns: ["artéria cólica direita"],
+    musclePatterns: ["colica direita"],
+    glbNames: ["right-colic-artery", "right-colic-vein"]
+  },
+  {
+    id: "sigmoid-arteries",
+    label: "Artérias Sigmóideas",
+    system: "Vascular",
+    textPatterns: ["artérias sigmóideas", "sigmóideas"],
+    musclePatterns: ["sigmoideas"],
+    glbNames: ["sigmoid-arteries", "sigmoid-veins"]
+  },
+  {
+    id: "renal-artery",
+    label: "Artéria Renal",
+    system: "Vascular",
+    textPatterns: ["artéria renal", "artérias renais"],
+    musclePatterns: ["arteria renal", "arterias renais"],
+    glbNames: ["left-renal-artery", "right-renal-artery", "left-renal-vein", "right-renal-vein"]
+  },
+  {
+    id: "uterine-artery",
+    label: "Artéria Uterina",
+    system: "Vascular",
+    textPatterns: ["artérias uterinas", "artéria uterina"],
+    musclePatterns: ["arteria uterina", "arterias uterinas"],
+    glbNames: ["uterine-artery", "uterine-vein"]
+  },
+  {
+    id: "ovarian-artery",
+    label: "Artéria Ovárica",
+    system: "Vascular",
+    textPatterns: ["artérias ováricas", "artéria ovárica"],
+    musclePatterns: ["arteria ovarica", "arterias ovaricas"],
+    glbNames: ["left-ovarian-artery", "right-ovarian-artery", "left-ovarian-vein", "right-ovarian-vein"]
+  },
+  {
+    id: "testicular-artery",
+    label: "Artéria Testicular",
+    system: "Vascular",
+    textPatterns: ["artéria testicular", "artérias testiculares"],
+    musclePatterns: ["arteria testicular"],
+    glbNames: ["left-testicular-artery", "right-testicular-artery-r", "left-testicular-vein", "right-testicular-vein"]
+  },
+  {
+    id: "internal-pudendal-artery",
+    label: "Artéria Pudenda Interna",
+    system: "Vascular",
+    textPatterns: ["artéria pudenda interna", "pudenda interna"],
+    musclePatterns: ["pudenda interna"],
+    glbNames: ["internal-pudendal-artery", "internal-pudendal-vein"]
+  },
+  {
+    id: "coronary-arteries",
+    label: "Artérias Coronárias",
+    system: "Vascular",
+    textPatterns: [
+      "artéria coronária direita",
+      "artéria coronária esquerda",
+      "ramo interventricular anterior",
+      "ramo circunflexo"
+    ],
+    musclePatterns: ["coronaria direita", "coronaria esquerda"],
+    glbNames: ["right-coronary-artery", "left-coronary-artery", "anterior-interventricular-artery", "circumflex-artery-of-heart"]
+  },
+  {
+    id: "pulmonary-arteries",
+    label: "Artérias Pulmonares",
+    system: "Vascular",
+    textPatterns: ["artérias pulmonares direita e esquerda", "artérias pulmonares", "tronco pulmonar"],
+    musclePatterns: ["arterias pulmonares", "tronco pulmonar"],
+    glbNames: ["pulmonary-trunk", "left-pulmonary-artery", "right-pulmonary-artery"]
+  },
+  {
+    id: "vagus-nerve",
+    label: "Nervo Vago (X)",
+    system: "Nervous",
+    textPatterns: ["nervo vago (x)", "nervos vagos (x)", "nervo vago", "nervos vagos"],
+    musclePatterns: ["nervo vago", "nervos vagos"],
+    glbNames: ["vagus-nerve"]
+  },
+  {
+    id: "glossopharyngeal-nerve",
+    label: "Nervo Glossofaríngeo (IX)",
+    system: "Nervous",
+    textPatterns: ["nervo glossofaríngeo (ix)", "nervo glossofaríngeo"],
+    musclePatterns: ["glossofaringeo"],
+    glbNames: ["glossopharyngeal-nerve"]
+  },
+  {
+    id: "hypoglossal-nerve",
+    label: "Nervo Hipoglosso (XII)",
+    system: "Nervous",
+    textPatterns: ["nervo hipoglosso (xii)", "nervo hipoglosso"],
+    musclePatterns: ["hipoglosso"],
+    glbNames: ["hypoglossal-nerve"]
   }
 ];
 
@@ -833,13 +1016,24 @@ function getRelatedMuscleKeys(target: NeurovascularTarget): Set<string> {
     }
   }
 
+  for (const [key, entry] of Object.entries(VISCERA_ANATOMY_DB)) {
+    const field =
+      target.system === "Nervous"
+        ? formatVisceraInnervationSummary(entry)
+        : formatVisceraVascularizationSummary(entry);
+    const foldedField = foldAnatomyText(field);
+    if (patterns.some((pattern) => containsFoldedPhrase(foldedField, pattern))) {
+      keys.add(key);
+    }
+  }
+
   relatedMuscleKeysCache.set(target.id, keys);
   return keys;
 }
 
 /**
  * Resolve um alvo neurovascular em IDs reais do catálogo carregado:
- * músculos relacionados pela base local + o próprio nervo/artéria quando presente no .glb.
+ * músculos/vísceras relacionados pela base local + o próprio nervo/artéria quando presente no .glb.
  */
 export function resolveNeurovascularTarget(
   targetId: string,
@@ -851,12 +1045,19 @@ export function resolveNeurovascularTarget(
   const relatedMuscleKeys = getRelatedMuscleKeys(target);
 
   const muscleIds = catalog
-    .filter(
-      (item) =>
-        (item.system === "Muscular" || item.system === "Visceral") &&
-        !item.accessory &&
-        relatedMuscleKeys.has(normalizeZAnatomyId(item.name))
-    )
+    .filter((item) => {
+      if (item.accessory) return false;
+      if (item.system === "Muscular") {
+        return relatedMuscleKeys.has(normalizeZAnatomyId(item.name));
+      }
+      if (item.system === "Visceral" || item.system === "Lymphoid") {
+        const norm = normalizeZAnatomyId(item.name);
+        if (relatedMuscleKeys.has(norm)) return true;
+        const vLookup = lookupVisceraAnatomy(item.name, item.anatomical_name, item.system);
+        return Boolean(vLookup.entry && relatedMuscleKeys.has(vLookup.key));
+      }
+      return false;
+    })
     .map((item) => item.id);
 
   const exactNames = new Set(target.glbNames.map(normalizeZAnatomyId));

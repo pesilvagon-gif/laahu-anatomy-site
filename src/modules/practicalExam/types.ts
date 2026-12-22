@@ -11,7 +11,12 @@ export type ExamMode = "basic" | "advanced";
 
 export type ExamQuestionCount = 5 | 10 | 20;
 
-export type AdvancedField = "innervation" | "origin" | "insertion" | "action";
+export type AdvancedField =
+  | "innervation"
+  | "vascularization"
+  | "origin"
+  | "insertion"
+  | "action";
 
 export type ExamPhase = "config" | "running" | "summary";
 
