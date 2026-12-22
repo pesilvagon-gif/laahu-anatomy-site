@@ -1,0 +1,1045 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Activity,
+  Bone,
+  Brain,
+  Check,
+  Dumbbell,
+  Eye,
+  HeartPulse,
+  Layers,
+  Menu,
+  RotateCcw,
+  Scan,
+  Share2,
+  ShieldPlus,
+  Sparkles,
+  Upload,
+  X
+} from "lucide-react";
+import {
+  AnatomyViewport,
+  type AnatomyViewportHandle,
+  type ModelStatus
+} from "./components/AnatomyViewport";
+import { PedSidebar } from "./components/PedSidebar";
+import { StructureInspector } from "./components/StructureInspector";
+import { ClinicalCaseModal } from "./components/ClinicalCaseModal";
+import { Tools3DMenu } from "./components/Tools3DMenu";
+import { PED_CURRICULUM } from "./data/pedCurriculum";
+import {
+  getSystemsForIds,
+  resolveFunctionalGroupIds,
+  type FunctionalGroup
+} from "./data/functionalGroups";
+import { resolveNeurovascularTarget } from "./data/neurovascular";
+import { isLeftSuperficialMuscle } from "./data/superficialMuscles";
+import {
+  parseShareHash,
+  serializeShareHash,
+  type CameraSnapshot
+} from "./utils/shareState";
+import {
+  DEFAULT_CLIPPING_CONFIG,
+  type AnatomyNodeMeta,
+  type AnatomySystem,
+  type CameraViewPreset,
+  type ClippingAxisKey,
+  type ClippingConfig,
+  type PedTopic,
+  type SelectionFocusMode
+} from "./types/anatomy";
+
+const DEFAULT_VISIBLE_SYSTEMS: Record<AnatomySystem, boolean> = {
+  Skeletal: true,
+  Muscular: true,
+  Visceral: false,
+  Vascular: false,
+  Nervous: false,
+  Lymphoid: false,
+  Other: true
+};
+
+const EMPTY_HIGHLIGHT_IDS: string[] = [];
+
+interface ActiveHighlightState {
+  kind: "neurovascular" | "functional-group";
+  id: string;
+  label: string;
+  ids: string[];
+  breakdown?: string;
+}
+
+interface IsolatedGroupState {
+  id: string;
+  label: string;
+  count: number;
+}
+
+interface ToastState {
+  id: number;
+  kind: "success" | "error";
+  text: string;
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Prossegue para o fallback com textarea
+  }
+
+  try {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.top = "-9999px";
+    textarea.style.left = "-9999px";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export function App() {
+  const [initialShare] = useState(() => parseShareHash(window.location.hash));
+  const viewportRef = useRef<AnatomyViewportHandle | null>(null);
+  const [modelUrl, setModelUrl] = useState("/models/human_anatomy.glb");
+  const [catalog, setCatalog] = useState<AnatomyNodeMeta[]>([]);
+
+  // Suporte a seleção simples e múltipla de estruturas
+  const [selectedIds, setSelectedIds] = useState<string[]>(
+    () => initialShare?.selectedIds ?? []
+  );
+  const [activeSelectedId, setActiveSelectedId] = useState<string | null>(
+    () => initialShare?.activeSelectedId ?? null
+  );
+  const [selectionFocusMode, setSelectionFocusMode] = useState<SelectionFocusMode>(
+    () => initialShare?.selectionFocusMode ?? "translucent"
+  );
+  const [seeThroughSelected, setSeeThroughSelected] = useState(
+    () => initialShare?.seeThroughSelected ?? false
+  );
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
+
+  const [activeTopic, setActiveTopic] = useState<PedTopic | null>(null);
+  const [activeHighlight, setActiveHighlight] = useState<ActiveHighlightState | null>(null);
+  const [isolatedGroup, setIsolatedGroup] = useState<IsolatedGroupState | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  const [visibleSystems, setVisibleSystems] = useState<Record<AnatomySystem, boolean>>(
+    () => initialShare?.visibleSystems ?? DEFAULT_VISIBLE_SYSTEMS
+  );
+  const [showAccessories, setShowAccessories] = useState(
+    () => initialShare?.showAccessories ?? false
+  );
+  const [xrayMuscles, setXrayMuscles] = useState(() => initialShare?.xrayMuscles ?? false);
+  const [mirrorDissection, setMirrorDissection] = useState(
+    () => initialShare?.mirrorDissection ?? false
+  );
+  const [peelMode, setPeelMode] = useState(false);
+  const [aponeurosisTranslucent, setAponeurosisTranslucent] = useState(
+    () => initialShare?.aponeurosisTranslucent ?? false
+  );
+  const [clippingConfig, setClippingConfig] = useState<ClippingConfig>(DEFAULT_CLIPPING_CONFIG);
+  const [cameraPresetRequest, setCameraPresetRequest] = useState<{
+    preset: CameraViewPreset;
+    seq: number;
+  } | null>(null);
+  const [cameraRestoreRequest] = useState<(CameraSnapshot & { seq: number }) | null>(() =>
+    initialShare?.camera ? { ...initialShare.camera, seq: 1 } : null
+  );
+  const [isolatedIds, setIsolatedIds] = useState<string[] | null>(null);
+  const [hiddenIds, setHiddenIds] = useState<string[]>(() => initialShare?.hiddenIds ?? []);
+  const [casePrefixes, setCasePrefixes] = useState<string[]>([]);
+  const [focusSelectedTrigger, setFocusSelectedTrigger] = useState(0);
+  const [resetCameraTrigger, setResetCameraTrigger] = useState(0);
+  const [caseModalOpen, setCaseModalOpen] = useState(false);
+  const [modelStatus, setModelStatus] = useState<ModelStatus>({
+    mode: "glb",
+    label: "Inicializando...",
+    loading: true,
+    progress: 0
+  });
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const toastSeqRef = useRef(0);
+
+  const catalogById = useMemo(() => {
+    const map = new Map<string, AnatomyNodeMeta>();
+    catalog.forEach((item) => map.set(item.id, item));
+    return map;
+  }, [catalog]);
+
+  const selectedItems = useMemo(() => {
+    return selectedIds
+      .map((id) => catalogById.get(id))
+      .filter((x): x is AnatomyNodeMeta => Boolean(x));
+  }, [selectedIds, catalogById]);
+
+  const mirrorHiddenCount = useMemo(() => {
+    return catalog.filter(isLeftSuperficialMuscle).length;
+  }, [catalog]);
+
+  const showToast = (kind: ToastState["kind"], text: string) => {
+    toastSeqRef.current += 1;
+    setToast({ id: toastSeqRef.current, kind, text });
+  };
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => {
+      setToast((current) => (current && current.id === toast.id ? null : current));
+    }, 2800);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  // Descarta IDs restaurados da URL que não existam no catálogo carregado
+  useEffect(() => {
+    if (catalog.length === 0) return;
+    const validIds = new Set(catalog.map((item) => item.id));
+    setHiddenIds((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+    setSelectedIds((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+    setActiveSelectedId((prev) => (prev && validIds.has(prev) ? prev : null));
+  }, [catalog]);
+
+  const handleTriggerCameraPreset = (preset: CameraViewPreset) => {
+    setCameraPresetRequest((prev) => ({ preset, seq: (prev?.seq ?? 0) + 1 }));
+  };
+
+  const handleClearHighlight = () => {
+    setActiveHighlight(null);
+  };
+
+  const handleClearIsolatedGroup = () => {
+    setIsolatedGroup(null);
+    setIsolatedIds(null);
+  };
+
+  const enableSystemsForIds = (ids: string[]) => {
+    const systems = getSystemsForIds(ids, catalog);
+    if (systems.size === 0) return;
+    setVisibleSystems((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      systems.forEach((system) => {
+        if (!next[system]) {
+          next[system] = true;
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  };
+
+  const unhideIds = (ids: string[]) => {
+    const idSet = new Set(ids);
+    setHiddenIds((prev) =>
+      prev.some((id) => idSet.has(id)) ? prev.filter((id) => !idSet.has(id)) : prev
+    );
+  };
+
+  const handleHighlightNeurovascular = (targetId: string) => {
+    const resolved = resolveNeurovascularTarget(targetId, catalog);
+    if (!resolved || resolved.ids.length === 0) {
+      showToast("error", "Estrutura não encontrada no modelo 3D carregado.");
+      return;
+    }
+
+    setActiveHighlight({
+      kind: "neurovascular",
+      id: resolved.target.id,
+      label: resolved.target.label,
+      ids: resolved.ids,
+      breakdown: `${resolved.muscleIds.length} músculo(s) e ${resolved.structureIds.length} estrutura(s) do sistema ${resolved.target.system === "Nervous" ? "nervoso" : "vascular"}`
+    });
+    setActiveTopic(null);
+    setIsolatedIds(null);
+    setIsolatedGroup(null);
+    setCasePrefixes([]);
+    unhideIds(resolved.ids);
+    enableSystemsForIds(resolved.ids);
+    setSelectionFocusMode((mode) => (mode === "isolate" ? "translucent" : mode));
+  };
+
+  const handleHighlightFunctionalGroup = (group: FunctionalGroup) => {
+    if (activeHighlight?.kind === "functional-group" && activeHighlight.id === group.id) {
+      setActiveHighlight(null);
+      return;
+    }
+
+    const ids = resolveFunctionalGroupIds(group, catalog);
+    if (ids.length === 0) {
+      showToast("error", "Nenhum músculo do grupo foi encontrado no modelo 3D.");
+      return;
+    }
+
+    setActiveHighlight({
+      kind: "functional-group",
+      id: group.id,
+      label: group.label,
+      ids,
+      breakdown: group.subtitle
+    });
+    setActiveTopic(null);
+    setIsolatedIds(null);
+    setIsolatedGroup(null);
+    setCasePrefixes([]);
+    unhideIds(ids);
+    enableSystemsForIds(ids);
+    setSelectionFocusMode((mode) => (mode === "isolate" ? "translucent" : mode));
+  };
+
+  const handleIsolateFunctionalGroup = (group: FunctionalGroup) => {
+    if (isolatedGroup?.id === group.id) {
+      setIsolatedGroup(null);
+      setIsolatedIds(null);
+      return;
+    }
+
+    const ids = resolveFunctionalGroupIds(group, catalog);
+    if (ids.length === 0) {
+      showToast("error", "Nenhum músculo do grupo foi encontrado no modelo 3D.");
+      return;
+    }
+
+    setIsolatedIds(ids);
+    setIsolatedGroup({ id: group.id, label: group.label, count: ids.length });
+    setActiveTopic(null);
+    setActiveHighlight(null);
+    setCasePrefixes([]);
+    setSelectedIds([]);
+    setActiveSelectedId(null);
+    setSelectionFocusMode((mode) => (mode === "isolate" ? "translucent" : mode));
+    setVisibleSystems((prev) => (prev.Muscular ? prev : { ...prev, Muscular: true }));
+    unhideIds(ids);
+  };
+
+  const handleShare = async () => {
+    const camera = viewportRef.current?.getCameraState() ?? null;
+    const hash = serializeShareHash({
+      camera,
+      visibleSystems,
+      hiddenIds,
+      aponeurosisTranslucent,
+      selectedIds,
+      activeSelectedId,
+      selectionFocusMode,
+      seeThroughSelected,
+      xrayMuscles,
+      mirrorDissection,
+      showAccessories
+    });
+
+    const url = new URL(window.location.href);
+    url.search = "";
+    url.hash = hash;
+    try {
+      window.history.replaceState(null, "", url.toString());
+    } catch {
+      // Mantém a URL atual mesmo se o histórico não puder ser atualizado
+    }
+
+    const copied = await copyTextToClipboard(url.toString());
+    if (copied) {
+      showToast("success", "Link de visualização copiado para a área de transferência!");
+    } else {
+      showToast("error", "Não foi possível copiar o link automaticamente.");
+    }
+  };
+
+  // Atalhos globais: Esc (limpar seleção), Ctrl+Z (desfazer Bisturi/ocultação) e 1–4 (vistas rápidas)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (caseModalOpen) return;
+
+      const target = e.target;
+      const inEditable =
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable ||
+          Boolean(target.closest("input, textarea, select, [contenteditable='true']")));
+
+      if (e.key === "Escape" && selectedIds.length > 0) {
+        setSelectedIds([]);
+        setActiveSelectedId(null);
+        return;
+      }
+
+      if (inEditable) return;
+
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
+        if (hiddenIds.length > 0) {
+          e.preventDefault();
+          setHiddenIds((prev) => prev.slice(0, -1));
+        }
+        return;
+      }
+
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === "1") {
+          handleTriggerCameraPreset("anterior");
+        } else if (e.key === "2") {
+          handleTriggerCameraPreset("posterior");
+        } else if (e.key === "3") {
+          handleTriggerCameraPreset("right");
+        } else if (e.key === "4") {
+          handleTriggerCameraPreset("left");
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [caseModalOpen, selectedIds.length, hiddenIds.length]);
+
+  const handleLoadLocalGlb = (file: File | undefined) => {
+    if (!file) return;
+    const blobUrl = URL.createObjectURL(file);
+    setSelectedIds([]);
+    setActiveSelectedId(null);
+    setIsolatedIds(null);
+    setHiddenIds([]);
+    setActiveHighlight(null);
+    setIsolatedGroup(null);
+    setActiveTopic(null);
+    setCasePrefixes([]);
+    setMirrorDissection(false);
+    setPeelMode(false);
+    setAponeurosisTranslucent(false);
+    setClippingConfig(DEFAULT_CLIPPING_CONFIG);
+    setModelUrl(blobUrl);
+  };
+
+  const handleSelectStructure = (meta: AnatomyNodeMeta | null, additive: boolean) => {
+    if (!meta) {
+      if (!additive) {
+        setSelectedIds([]);
+        setActiveSelectedId(null);
+      }
+      return;
+    }
+
+    if (meta.accessory) {
+      setShowAccessories(true);
+    }
+    setVisibleSystems((prev) => (prev[meta.system] ? prev : { ...prev, [meta.system]: true }));
+
+    if (additive) {
+      setSelectedIds((prev) => {
+        if (prev.includes(meta.id)) {
+          const remaining = prev.filter((id) => id !== meta.id);
+          setActiveSelectedId((curr) =>
+            curr === meta.id ? remaining[remaining.length - 1] ?? null : curr
+          );
+          return remaining;
+        }
+        setActiveSelectedId(meta.id);
+        return [...prev, meta.id];
+      });
+    } else {
+      setSelectedIds([meta.id]);
+      setActiveSelectedId(meta.id);
+      if (selectionFocusMode === "isolate") {
+        setSelectionFocusMode("translucent");
+      }
+    }
+  };
+
+  const handleRemoveSelectedItem = (idToRemove: string) => {
+    setSelectedIds((prev) => {
+      const remaining = prev.filter((id) => id !== idToRemove);
+      setActiveSelectedId((curr) =>
+        curr === idToRemove ? remaining[remaining.length - 1] ?? null : curr
+      );
+      if (remaining.length === 0 && selectionFocusMode === "isolate") {
+        setSelectionFocusMode("translucent");
+      }
+      return remaining;
+    });
+  };
+
+  const handleClearSelection = () => {
+    setSelectedIds([]);
+    setActiveSelectedId(null);
+    if (selectionFocusMode === "isolate") {
+      setSelectionFocusMode("translucent");
+    }
+  };
+
+  const handleHideActive = () => {
+    const targetId = activeSelectedId ?? selectedIds[0];
+    if (!targetId) return;
+    setHiddenIds((prev) => (prev.includes(targetId) ? prev : [...prev, targetId]));
+    handleRemoveSelectedItem(targetId);
+  };
+
+  const handlePeelMesh = (meta: AnatomyNodeMeta) => {
+    setHiddenIds((prev) => (prev.includes(meta.id) ? prev : [...prev, meta.id]));
+    if (selectedIds.includes(meta.id)) {
+      handleRemoveSelectedItem(meta.id);
+    }
+  };
+
+  const handleUpdateClippingAxis = (
+    axis: ClippingAxisKey,
+    patch: Partial<ClippingConfig[ClippingAxisKey]>
+  ) => {
+    setClippingConfig((prev) => ({
+      ...prev,
+      [axis]: { ...prev[axis], ...patch }
+    }));
+  };
+
+  const handleSelectTopic = (topic: PedTopic | null) => {
+    setActiveTopic(topic);
+    setActiveHighlight(null);
+    setIsolatedGroup(null);
+    setCasePrefixes([]);
+    if (!topic) {
+      setIsolatedIds(null);
+      return;
+    }
+
+    const sysFilters: AnatomySystem[] | null = topic.systemFilter
+      ? Array.isArray(topic.systemFilter)
+        ? topic.systemFilter
+        : [topic.systemFilter]
+      : null;
+
+    if (sysFilters) {
+      setVisibleSystems((prev) => {
+        const next = { ...prev };
+        sysFilters.forEach((s) => {
+          next[s] = true;
+        });
+        return next;
+      });
+    } else {
+      setVisibleSystems({
+        Skeletal: true,
+        Muscular: true,
+        Visceral: true,
+        Vascular: true,
+        Nervous: true,
+        Lymphoid: true,
+        Other: true
+      });
+    }
+
+    const matching = catalog
+      .filter((item) => {
+        if (sysFilters && !sysFilters.includes(item.system)) return false;
+        if (topic.regionFilter && !topic.regionFilter.includes(item.region)) return false;
+        if (topic.structurePrefixes && topic.structurePrefixes.length > 0) {
+          const hay = `${item.name} ${item.anatomical_name} ${item.group} ${item.subregion} ${item.kind_pt}`.toLowerCase();
+          return topic.structurePrefixes.some((p) => hay.includes(p.toLowerCase()));
+        }
+        return true;
+      })
+      .map((item) => item.id);
+
+    setIsolatedIds(matching.length > 0 ? matching : null);
+  };
+
+  const handleShowAll = () => {
+    setSelectedIds([]);
+    setActiveSelectedId(null);
+    setSelectionFocusMode("translucent");
+    setSeeThroughSelected(false);
+    setIsolatedIds(null);
+    setHiddenIds([]);
+    setActiveTopic(null);
+    setActiveHighlight(null);
+    setIsolatedGroup(null);
+    setCasePrefixes([]);
+    setVisibleSystems((prev) => ({
+      ...prev,
+      Skeletal: true,
+      Muscular: true
+    }));
+    setXrayMuscles(false);
+    setMirrorDissection(false);
+    setPeelMode(false);
+    setAponeurosisTranslucent(false);
+    setClippingConfig(DEFAULT_CLIPPING_CONFIG);
+    if (window.location.hash) {
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${window.location.search}`
+      );
+    }
+  };
+
+  const toggleSystem = (sys: AnatomySystem) => {
+    setVisibleSystems((s) => ({ ...s, [sys]: !s[sys] }));
+  };
+
+  const activeTopicItems = useMemo(() => {
+    if (!isolatedIds) return [];
+    const set = new Set(isolatedIds);
+    return catalog
+      .filter((c) => set.has(c.id))
+      .sort((a, b) => a.anatomical_name.localeCompare(b.anatomical_name));
+  }, [catalog, isolatedIds]);
+
+  return (
+    <div className="flex h-screen w-screen flex-col bg-[#090d16] text-slate-100">
+      {/* Barra Superior */}
+      <header className="flex h-14 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-slate-800/90 bg-slate-900/95 px-3 md:px-4">
+        <div className="flex shrink-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setMobileSidebarOpen(true)}
+            className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 md:hidden"
+            aria-label="Abrir menu da PED"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-500/20 font-bold text-cyan-400 ring-1 ring-cyan-500/30">
+            L
+          </div>
+          <div>
+            <h1 className="text-sm font-bold tracking-tight text-white">LAAHU Anatomia 3D</h1>
+            <p className="text-[11px] text-slate-400">
+              {modelStatus.label} {catalog.length > 0 ? `· ${catalog.length} estruturas` : ""}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => toggleSystem("Skeletal")}
+            className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+              visibleSystems.Skeletal
+                ? "bg-amber-100/15 text-amber-200 ring-1 ring-amber-200/40"
+                : "bg-slate-800 text-slate-400"
+            }`}
+          >
+            <Bone className="h-3.5 w-3.5" />
+            Ossos
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleSystem("Muscular")}
+            className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+              visibleSystems.Muscular
+                ? "bg-rose-500/20 text-rose-200 ring-1 ring-rose-400/40"
+                : "bg-slate-800 text-slate-400"
+            }`}
+          >
+            <Dumbbell className="h-3.5 w-3.5" />
+            Músculos
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleSystem("Visceral")}
+            className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+              visibleSystems.Visceral
+                ? "bg-orange-500/20 text-orange-200 ring-1 ring-orange-400/40"
+                : "bg-slate-800 text-slate-400"
+            }`}
+          >
+            <Activity className="h-3.5 w-3.5" />
+            Vísceras
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleSystem("Vascular")}
+            className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+              visibleSystems.Vascular
+                ? "bg-red-500/25 text-red-200 ring-1 ring-red-400/50"
+                : "bg-slate-800 text-slate-400"
+            }`}
+          >
+            <HeartPulse className="h-3.5 w-3.5" />
+            Vasos
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleSystem("Nervous")}
+            className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+              visibleSystems.Nervous
+                ? "bg-yellow-500/20 text-yellow-200 ring-1 ring-yellow-400/40"
+                : "bg-slate-800 text-slate-400"
+            }`}
+          >
+            <Brain className="h-3.5 w-3.5" />
+            Nervos
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleSystem("Lymphoid")}
+            className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+              visibleSystems.Lymphoid
+                ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40"
+                : "bg-slate-800 text-slate-400"
+            }`}
+          >
+            <ShieldPlus className="h-3.5 w-3.5" />
+            Linfoide
+          </button>
+
+          <div className="mx-1 h-5 w-px bg-slate-800" />
+
+          <button
+            type="button"
+            onClick={() => setShowAccessories((a) => !a)}
+            className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+              showAccessories
+                ? "bg-teal-500/20 text-teal-200 ring-1 ring-teal-400/40"
+                : "bg-slate-800 text-slate-400"
+            }`}
+            title="Mostrar/ocultar fáscias, bursas, bainhas tendíneas e ligamentos"
+          >
+            Fáscias/Bursas
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setXrayMuscles((x) => !x)}
+            className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+              xrayMuscles
+                ? "bg-cyan-500 text-slate-950"
+                : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+            }`}
+            title="Deixar toda a camada muscular semitransparente"
+          >
+            <Scan className="h-3.5 w-3.5" />
+            Raio-X
+          </button>
+
+          <button
+            type="button"
+            onClick={handleShowAll}
+            className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-700"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            Resetar
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setResetCameraTrigger((n) => n + 1)}
+            className="flex items-center rounded-lg bg-slate-800 p-1.5 text-xs text-slate-300 hover:bg-slate-700"
+            title="Centralizar câmera"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".glb,.gltf"
+            className="hidden"
+            onChange={(e) => handleLoadLocalGlb(e.target.files?.[0])}
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+            title="Abrir outro arquivo .glb local"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            .GLB
+          </button>
+
+          <button
+            type="button"
+            onClick={handleShare}
+            className="flex items-center gap-1.5 rounded-lg bg-emerald-500/20 px-2.5 py-1.5 text-xs font-semibold text-emerald-200 ring-1 ring-emerald-400/40 transition hover:bg-emerald-500/30"
+            title="Copiar link com câmera, camadas ativas, estruturas ocultas, aponeurose e seleção atual"
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            Compartilhar
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCaseModalOpen(true)}
+            className="flex items-center gap-1.5 rounded-lg bg-cyan-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Casos IA
+          </button>
+        </div>
+      </header>
+
+      {/* Corpo Principal */}
+      <div className="relative flex flex-1 overflow-hidden">
+        <PedSidebar
+          modules={PED_CURRICULUM}
+          catalog={catalog}
+          activeTopic={activeTopic}
+          activeTopicItems={activeTopicItems}
+          selectedIds={selectedIds}
+          activeSelectedId={activeSelectedId}
+          searchQuery={searchQuery}
+          activeFunctionalGroupId={
+            activeHighlight?.kind === "functional-group" ? activeHighlight.id : null
+          }
+          isolatedFunctionalGroupId={isolatedGroup?.id ?? null}
+          mobileOpen={mobileSidebarOpen}
+          onCloseMobile={() => setMobileSidebarOpen(false)}
+          onSearchChange={setSearchQuery}
+          onSelectTopic={handleSelectTopic}
+          onHighlightFunctionalGroup={handleHighlightFunctionalGroup}
+          onIsolateFunctionalGroup={handleIsolateFunctionalGroup}
+          onSelectStructure={(meta, additive) => {
+            handleSelectStructure(meta, additive || multiSelectMode);
+            setCasePrefixes([]);
+            setFocusSelectedTrigger((n) => n + 1);
+            setMobileSidebarOpen(false);
+          }}
+        />
+
+        <main className="relative flex-1 overflow-hidden">
+          <AnatomyViewport
+            ref={viewportRef}
+            modelUrl={modelUrl}
+            visibleSystems={visibleSystems}
+            showAccessories={showAccessories}
+            xrayMuscles={xrayMuscles}
+            isolatedIds={isolatedIds}
+            hiddenIds={hiddenIds}
+            highlightedPrefixes={casePrefixes}
+            highlightedIds={activeHighlight?.ids ?? EMPTY_HIGHLIGHT_IDS}
+            selectedIds={selectedIds}
+            activeSelectedId={activeSelectedId}
+            selectionFocusMode={selectionFocusMode}
+            seeThroughSelected={seeThroughSelected}
+            multiSelectMode={multiSelectMode}
+            mirrorDissection={mirrorDissection}
+            peelMode={peelMode}
+            aponeurosisTranslucent={aponeurosisTranslucent}
+            clippingConfig={clippingConfig}
+            cameraPresetRequest={cameraPresetRequest}
+            cameraRestoreRequest={cameraRestoreRequest}
+            focusSelectedTrigger={focusSelectedTrigger}
+            resetCameraTrigger={resetCameraTrigger}
+            onSelectMesh={handleSelectStructure}
+            onPeelMesh={handlePeelMesh}
+            onCatalogLoaded={setCatalog}
+            onStatusChange={setModelStatus}
+          />
+
+          {/* Menu flutuante compacto "Ferramentas 3D" + pílula opcional da PED ativa no canto superior esquerdo */}
+          <div className="pointer-events-none absolute left-3 top-3 z-20 flex max-w-md flex-col items-start gap-2">
+            <Tools3DMenu
+              mirrorDissection={mirrorDissection}
+              mirrorHiddenCount={mirrorHiddenCount}
+              peelMode={peelMode}
+              hiddenCount={hiddenIds.length}
+              aponeurosisTranslucent={aponeurosisTranslucent}
+              clippingConfig={clippingConfig}
+              onToggleMirrorDissection={() => setMirrorDissection((m) => !m)}
+              onTogglePeelMode={() => setPeelMode((p) => !p)}
+              onUndoPeel={() => setHiddenIds((prev) => prev.slice(0, -1))}
+              onRestoreAllPeeled={() => setHiddenIds([])}
+              onToggleAponeurosisTranslucent={() => setAponeurosisTranslucent((a) => !a)}
+              onUpdateClippingAxis={handleUpdateClippingAxis}
+              onResetClipping={() => setClippingConfig(DEFAULT_CLIPPING_CONFIG)}
+              onTriggerCameraPreset={handleTriggerCameraPreset}
+            />
+
+            {activeTopic && (
+              <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-cyan-500/35 bg-slate-900/88 px-3 py-1.5 text-xs shadow-lg backdrop-blur-md">
+                <Layers className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                <span className="truncate font-medium text-slate-100">{activeTopic.title}</span>
+                {isolatedIds && (
+                  <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
+                    {isolatedIds.length}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleSelectTopic(null)}
+                  className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                  title="Sair do filtro da PED"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            {isolatedGroup && (
+              <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-fuchsia-500/35 bg-slate-900/88 px-3 py-1.5 text-xs shadow-lg backdrop-blur-md">
+                <Layers className="h-3.5 w-3.5 shrink-0 text-fuchsia-300" />
+                <span className="truncate font-medium text-slate-100">
+                  {isolatedGroup.label}
+                </span>
+                <span className="rounded bg-fuchsia-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-fuchsia-200">
+                  {isolatedGroup.count}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleClearIsolatedGroup}
+                  className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                  title="Sair do isolamento do grupo funcional"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Aviso discreto do destaque ativo (neurovascular ou grupo funcional) */}
+          {activeHighlight && (
+            <div
+              role="status"
+              title={activeHighlight.breakdown}
+              className="pointer-events-auto absolute left-1/2 top-3 z-30 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-fuchsia-500/40 bg-slate-900/92 py-1.5 pl-3 pr-1.5 text-xs shadow-xl backdrop-blur-md"
+            >
+              <span className="h-2 w-2 shrink-0 rounded-full bg-fuchsia-400 shadow-[0_0_8px_rgba(232,121,249,0.85)]" />
+              <span className="truncate font-semibold text-slate-100">
+                {activeHighlight.label}
+              </span>
+              <span className="shrink-0 text-slate-300">
+                · {activeHighlight.ids.length}{" "}
+                {activeHighlight.ids.length === 1
+                  ? "estrutura destacada"
+                  : "estruturas destacadas"}
+              </span>
+              <button
+                type="button"
+                onClick={handleClearHighlight}
+                className="ml-1 shrink-0 rounded-full bg-fuchsia-500/20 px-2.5 py-1 text-[11px] font-semibold text-fuchsia-200 transition hover:bg-fuchsia-500/35 hover:text-white"
+                title="Limpar destaque"
+              >
+                Limpar
+              </button>
+            </div>
+          )}
+
+          {/* Overlay de carregamento do GLB Draco */}
+          {modelStatus.loading && (
+            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs">
+              <div className="w-72 rounded-2xl border border-slate-800 bg-slate-900/95 p-5 text-center shadow-2xl">
+                <p className="text-xs font-semibold text-cyan-400">{modelStatus.label}</p>
+                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className="h-full bg-cyan-400 transition-all duration-200"
+                    style={{ width: `${modelStatus.progress ?? 15}%` }}
+                  />
+                </div>
+                <p className="mt-2 text-[11px] text-slate-400">
+                  Descompactando malhas Draco (6 sistemas)...
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Painel Flutuante de Inspeção Anatômica (Canto Superior Direito no Desktop / Bottom-Sheet no Mobile) */}
+          <StructureInspector
+            selectedItems={selectedItems}
+            activeId={activeSelectedId}
+            focusMode={selectionFocusMode}
+            seeThroughSelected={seeThroughSelected}
+            multiSelectMode={multiSelectMode}
+            onSelectTab={setActiveSelectedId}
+            onRemoveItem={handleRemoveSelectedItem}
+            onClearAll={handleClearSelection}
+            onChangeFocusMode={setSelectionFocusMode}
+            onToggleSeeThrough={() => setSeeThroughSelected((v) => !v)}
+            onToggleMultiSelectMode={() => setMultiSelectMode((m) => !m)}
+            onFocusCamera={() => setFocusSelectedTrigger((n) => n + 1)}
+            onHideActive={handleHideActive}
+            onHighlightNeurovascular={handleHighlightNeurovascular}
+          />
+        </main>
+      </div>
+
+      <ClinicalCaseModal
+        open={caseModalOpen}
+        onClose={() => setCaseModalOpen(false)}
+        onHighlightStructures={(prefixes) => {
+          setActiveTopic(null);
+          setIsolatedIds(null);
+          setActiveHighlight(null);
+          setIsolatedGroup(null);
+          const lower = prefixes.map((p) => p.toLowerCase());
+          const matchedSystems = new Set<AnatomySystem>();
+          catalog.forEach((item) => {
+            if (
+              lower.some(
+                (p) =>
+                  item.name.toLowerCase().includes(p) ||
+                  item.anatomical_name.toLowerCase().includes(p)
+              )
+            ) {
+              matchedSystems.add(item.system);
+            }
+          });
+          if (matchedSystems.size > 0) {
+            setVisibleSystems((prev) => {
+              const next = { ...prev };
+              matchedSystems.forEach((s) => {
+                next[s] = true;
+              });
+              return next;
+            });
+          }
+          setCasePrefixes(prefixes);
+        }}
+      />
+
+      {/* Toast de confirmação (ex.: link de compartilhamento copiado) */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed left-1/2 top-16 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium shadow-2xl backdrop-blur-md ${
+            toast.kind === "success"
+              ? "border-emerald-400/50 bg-slate-900/95 text-emerald-100"
+              : "border-rose-400/50 bg-slate-900/95 text-rose-100"
+          }`}
+        >
+          <span
+            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
+              toast.kind === "success"
+                ? "bg-emerald-500/25 text-emerald-300"
+                : "bg-rose-500/25 text-rose-300"
+            }`}
+          >
+            {toast.kind === "success" ? (
+              <Check className="h-3 w-3" />
+            ) : (
+              <X className="h-3 w-3" />
+            )}
+          </span>
+          <span className="truncate">{toast.text}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;
