@@ -1279,12 +1279,24 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
     controls.minDistance = 0.12;
     controls.maxDistance = 6;
     let isCameraDragging = false;
+    let menuOpenCamPos: THREE.Vector3 | null = null;
+    let menuOpenCamTarget: THREE.Vector3 | null = null;
     controls.addEventListener("start", () => {
       tweenRef.current = null;
       isCameraDragging = true;
       hoverIdRef.current = null;
       setHoverInfo(null);
-      setContextMenu(null);
+    });
+    controls.addEventListener("change", () => {
+      if (!menuOpenCamPos || !menuOpenCamTarget) return;
+      if (
+        camera.position.distanceTo(menuOpenCamPos) > 0.004 ||
+        controls.target.distanceTo(menuOpenCamTarget) > 0.004
+      ) {
+        menuOpenCamPos = null;
+        menuOpenCamTarget = null;
+        setContextMenu(null);
+      }
     });
     controls.addEventListener("end", () => {
       isCameraDragging = false;
@@ -1404,40 +1416,17 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
         rightDownPos = { x: e.clientX, y: e.clientY };
       } else {
         downPos = { x: e.clientX, y: e.clientY };
+        menuOpenCamPos = null;
+        menuOpenCamTarget = null;
+        setContextMenu(null);
       }
       isPointerDown = true;
       setHoverInfo(null);
       hoverIdRef.current = null;
-      setContextMenu(null);
     };
 
     const handlePointerUp = (e: PointerEvent) => {
       isPointerDown = false;
-
-      if (e.button === 2) {
-        if (redactHoverNamesRef.current || e.pointerType !== "mouse") return;
-        const dist = Math.hypot(e.clientX - rightDownPos.x, e.clientY - rightDownPos.y);
-        if (dist >= 5) return;
-        const meta = pickStructure(e.clientX, e.clientY);
-        if (!meta) return;
-        const rect = canvas.getBoundingClientRect();
-        const menuW = 228;
-        const menuH = 212;
-        const margin = 8;
-        const x = Math.max(
-          margin,
-          Math.min(e.clientX - rect.left, Math.max(margin, rect.width - menuW - margin))
-        );
-        const y = Math.max(
-          margin,
-          Math.min(e.clientY - rect.top, Math.max(margin, rect.height - menuH - margin))
-        );
-        hoverIdRef.current = null;
-        setHoverInfo(null);
-        setContextMenu({ meta, x, y });
-        return;
-      }
-
       if (e.button !== 0) return;
       if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
 
@@ -1457,6 +1446,44 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
 
     const handleContextMenu = (e: MouseEvent) => {
       e.preventDefault();
+      e.stopPropagation();
+      isPointerDown = false;
+
+      if (redactHoverNamesRef.current) {
+        menuOpenCamPos = null;
+        menuOpenCamTarget = null;
+        setContextMenu(null);
+        return;
+      }
+
+      const dist = Math.hypot(e.clientX - rightDownPos.x, e.clientY - rightDownPos.y);
+      if (dist >= 6) return;
+
+      const meta = pickStructure(e.clientX, e.clientY);
+      if (!meta) {
+        menuOpenCamPos = null;
+        menuOpenCamTarget = null;
+        setContextMenu(null);
+        return;
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      const menuW = 228;
+      const menuH = 212;
+      const margin = 8;
+      const x = Math.max(
+        margin,
+        Math.min(e.clientX - rect.left, Math.max(margin, rect.width - menuW - margin))
+      );
+      const y = Math.max(
+        margin,
+        Math.min(e.clientY - rect.top, Math.max(margin, rect.height - menuH - margin))
+      );
+      hoverIdRef.current = null;
+      setHoverInfo(null);
+      menuOpenCamPos = camera.position.clone();
+      menuOpenCamTarget = controls.target.clone();
+      setContextMenu({ meta, x, y });
     };
 
     const handleDoubleClick = (e: MouseEvent) => {
@@ -1545,12 +1572,14 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
     };
 
     const handleWheel = () => {
+      menuOpenCamPos = null;
+      menuOpenCamTarget = null;
       setContextMenu(null);
     };
 
-    canvas.addEventListener("pointerdown", handlePointerDown);
+    canvas.addEventListener("pointerdown", handlePointerDown, { capture: true });
     canvas.addEventListener("pointerup", handlePointerUp);
-    canvas.addEventListener("contextmenu", handleContextMenu);
+    canvas.addEventListener("contextmenu", handleContextMenu, { capture: true });
     canvas.addEventListener("dblclick", handleDoubleClick);
     canvas.addEventListener("pointermove", handlePointerMove);
     canvas.addEventListener("pointerleave", handlePointerLeave);
@@ -1588,9 +1617,9 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
       gridRef.current = null;
       sceneRef.current = null;
       resizeObserver.disconnect();
-      canvas.removeEventListener("pointerdown", handlePointerDown);
+      canvas.removeEventListener("pointerdown", handlePointerDown, { capture: true });
       canvas.removeEventListener("pointerup", handlePointerUp);
-      canvas.removeEventListener("contextmenu", handleContextMenu);
+      canvas.removeEventListener("contextmenu", handleContextMenu, { capture: true });
       canvas.removeEventListener("dblclick", handleDoubleClick);
       canvas.removeEventListener("pointermove", handlePointerMove);
       canvas.removeEventListener("pointerleave", handlePointerLeave);
@@ -2287,10 +2316,11 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
     canvas.style.cursor = peelMode && !redactHoverNames ? "crosshair" : "grab";
   }, [peelMode, redactHoverNames]);
 
-  // Fecha o menu contextual ao clicar fora ou apertar Esc
+  // Fecha o menu contextual ao clicar fora (ignorando botão direito) ou apertar Esc
   useEffect(() => {
     if (!contextMenu) return;
     const onGlobalPointerDown = (e: PointerEvent) => {
+      if (e.button === 2) return;
       if (contextMenuRef.current && contextMenuRef.current.contains(e.target as Node)) {
         return;
       }
@@ -2359,7 +2389,7 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
           role="menu"
           aria-label={`Ações rápidas para ${contextMenuTitle}`}
           style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
-          className="laahu-panel animate-panel-in absolute z-40 w-56 overflow-hidden rounded-xl border p-1.5 shadow-2xl"
+          className="laahu-panel animate-panel-in pointer-events-auto absolute z-50 w-56 overflow-hidden rounded-xl border p-1.5 shadow-2xl"
           onContextMenu={(e) => e.preventDefault()}
         >
           <div className="border-b border-[var(--laahu-border)] px-2.5 py-1.5">
