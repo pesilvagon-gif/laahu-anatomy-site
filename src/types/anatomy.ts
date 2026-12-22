@@ -94,15 +94,19 @@ export interface PedModule {
   topics: PedTopic[];
 }
 
+export interface ClinicalCaseStructure {
+  id: string;
+  nomePtBr: string;
+  papelNoCaso: string;
+}
+
 export interface ClinicalCaseAnalysis {
-  chiefComplaint: string;
-  keyFindings: string[];
-  anatomicalStructures: {
-    label: string;
-    meshHint: string;
-    relevance: string;
-  }[];
-  clinicalCorrelation: string;
-  reviewQuestions: string[];
-  source: "gemini-api" | "local-heuristic";
+  sintese: string;
+  pontosChave: string[];
+  estruturasRelacionadas: ClinicalCaseStructure[];
+  hipotesesAnatomoclinicas: string[];
+  correlacaoAnatomoclinica: string;
+  origem: "online" | "cache" | "offline";
+  provedor?: string;
+  sexoSugerido?: AnatomySex;
 }

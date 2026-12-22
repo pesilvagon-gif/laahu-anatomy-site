@@ -174,6 +174,7 @@ export function App() {
   const [activePreset, setActivePreset] = useState<LaahuPreset | null>(null);
   const [presetsDrawerOpen, setPresetsDrawerOpen] = useState(false);
   const pendingPresetRef = useRef<LaahuPreset | null>(null);
+  const pendingCasePrefixesRef = useRef<string[] | null>(null);
   const [activeHighlight, setActiveHighlight] = useState<ActiveHighlightState | null>(null);
   const [isolatedGroup, setIsolatedGroup] = useState<IsolatedGroupState | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -545,12 +546,65 @@ export function App() {
     applyPresetToCatalog(preset, catalog);
   };
 
+  const applyCaseHighlightToCatalog = (prefixes: string[], targetCatalog: AnatomyNodeMeta[]) => {
+    setActiveTopic(null);
+    setActivePreset(null);
+    setIsolatedIds(null);
+    setActiveHighlight(null);
+    setIsolatedGroup(null);
+    const lower = prefixes.map((p) => p.toLowerCase());
+    const matchedSystems = new Set<AnatomySystem>();
+    const matchedIds: string[] = [];
+    targetCatalog.forEach((item) => {
+      const ptNorm = normalizeSearchText(
+        getDisplayNamePtBr(item.name, {
+          side: item.side,
+          includeSide: false,
+          fallbackName: item.anatomical_name
+        })
+      );
+      if (
+        lower.some(
+          (p) =>
+            item.id.toLowerCase() === p ||
+            item.name.toLowerCase().includes(p) ||
+            item.anatomical_name.toLowerCase().includes(p) ||
+            ptNorm.includes(normalizeSearchText(p))
+        )
+      ) {
+        matchedSystems.add(item.system);
+        matchedIds.push(item.id);
+      }
+    });
+    if (matchedSystems.size > 0) {
+      setVisibleSystems((prev) => {
+        const next = { ...prev };
+        matchedSystems.forEach((s) => {
+          next[s] = true;
+        });
+        return next;
+      });
+    }
+    setCasePrefixes(prefixes);
+    if (matchedIds.length > 0) {
+      requestAnimationFrame(() => {
+        viewportRef.current?.focusOnIds(matchedIds);
+      });
+    }
+  };
+
   const handleCatalogLoaded = (items: AnatomyNodeMeta[]) => {
     setCatalog(items);
     const pending = pendingPresetRef.current;
     if (pending) {
       pendingPresetRef.current = null;
       applyPresetToCatalog(pending, items);
+      return;
+    }
+    const pendingCase = pendingCasePrefixesRef.current;
+    if (pendingCase) {
+      pendingCasePrefixesRef.current = null;
+      applyCaseHighlightToCatalog(pendingCase, items);
     }
   };
 
@@ -1380,43 +1434,25 @@ export function App() {
 
       <ClinicalCaseModal
         open={caseModalOpen}
+        catalog={catalog}
         onClose={() => setCaseModalOpen(false)}
-        onHighlightStructures={(prefixes) => {
-          setActiveTopic(null);
-          setIsolatedIds(null);
-          setActiveHighlight(null);
-          setIsolatedGroup(null);
-          const lower = prefixes.map((p) => p.toLowerCase());
-          const matchedSystems = new Set<AnatomySystem>();
-          catalog.forEach((item) => {
-            const ptNorm = normalizeSearchText(
-              getDisplayNamePtBr(item.name, {
-                side: item.side,
-                includeSide: false,
-                fallbackName: item.anatomical_name
-              })
-            );
-            if (
-              lower.some(
-                (p) =>
-                  item.name.toLowerCase().includes(p) ||
-                  item.anatomical_name.toLowerCase().includes(p) ||
-                  ptNorm.includes(normalizeSearchText(p))
-              )
-            ) {
-              matchedSystems.add(item.system);
-            }
-          });
-          if (matchedSystems.size > 0) {
-            setVisibleSystems((prev) => {
-              const next = { ...prev };
-              matchedSystems.forEach((s) => {
-                next[s] = true;
-              });
-              return next;
-            });
+        onHighlightStructures={(prefixes, suggestedSex) => {
+          if (suggestedSex && suggestedSex !== modelSex) {
+            pendingCasePrefixesRef.current = prefixes;
+            pendingPresetRef.current = null;
+            setActivePreset(null);
+            setModelSex(suggestedSex);
+            setSelectedIds([]);
+            setActiveSelectedId(null);
+            setIsolatedIds(null);
+            setHiddenIds([]);
+            setActiveHighlight(null);
+            setIsolatedGroup(null);
+            setActiveTopic(null);
+            setModelUrl(MODEL_URL_BY_SEX[suggestedSex]);
+            return;
           }
-          setCasePrefixes(prefixes);
+          applyCaseHighlightToCatalog(prefixes, catalog);
         }}
       />
 
