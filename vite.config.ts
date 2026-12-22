@@ -37,7 +37,21 @@ export default defineConfig({
       },
       workbox: {
         maximumFileSizeToCacheInBytes: 30 * 1024 * 1024,
-        globPatterns: ["**/*.{js,css,html,svg,json,glb,wasm}"]
+        globPatterns: ["**/*.{js,css,html,svg,json,glb,wasm}"],
+        globIgnores: ["**/human_anatomy_female.glb"],
+        runtimeCaching: [
+          {
+            urlPattern: /\/models\/human_anatomy_female\.glb$/i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "laahu-female-model-on-demand",
+              expiration: {
+                maxEntries: 2,
+                maxAgeSeconds: 60 * 60 * 24 * 30
+              }
+            }
+          }
+        ]
       }
     })
   ]

@@ -31,6 +31,7 @@ export interface ModelStatus {
 
 export interface AnatomyViewportHandle {
   getCameraState: () => CameraSnapshot | null;
+  focusOnIds: (ids: string[]) => void;
 }
 
 interface AnatomyViewportProps {
@@ -1041,6 +1042,20 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
           position: [camera.position.x, camera.position.y, camera.position.z],
           target: [controls.target.x, controls.target.y, controls.target.z]
         };
+      },
+      focusOnIds: (ids: string[]) => {
+        if (!cameraRef.current || !controlsRef.current || ids.length === 0) return;
+        const combinedBox = new THREE.Box3();
+        let found = false;
+        ids.forEach((id) => {
+          const m = meshesRef.current.get(id);
+          if (m) {
+            combinedBox.expandByObject(m);
+            found = true;
+          }
+        });
+        if (!found) return;
+        focusCameraOnBox(combinedBox);
       }
     }),
     []
@@ -1463,7 +1478,12 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
     if (!rootGroup) return;
 
     let cancelled = false;
-    onStatusChange({ mode: "glb", label: "Carregando atlas 3D...", loading: true, progress: 0 });
+    const loadingPrefix = modelUrl.startsWith("blob:")
+      ? "Carregando GLB local"
+      : modelUrl.includes("female")
+      ? "Carregando modelo feminino"
+      : "Carregando atlas 3D";
+    onStatusChange({ mode: "glb", label: `${loadingPrefix}...`, loading: true, progress: 0 });
 
     const clearGroup = () => {
       disposeSelectionClones();
@@ -1658,7 +1678,7 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
         const mbTotal = (evt.total / (1024 * 1024)).toFixed(1);
         onStatusChange({
           mode: "glb",
-          label: `Carregando 3D: ${pct}% (${mbLoaded}/${mbTotal} MB)`,
+          label: `${loadingPrefix}: ${pct}% (${mbLoaded}/${mbTotal} MB)`,
           loading: true,
           progress: pct
         });

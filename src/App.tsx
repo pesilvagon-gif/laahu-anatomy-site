@@ -5,6 +5,7 @@ import {
   Brain,
   Check,
   ClipboardCheck,
+  Compass,
   Dumbbell,
   Eye,
   HeartPulse,
@@ -28,6 +29,8 @@ import { PedSidebar } from "./components/PedSidebar";
 import { StructureInspector } from "./components/StructureInspector";
 import { ClinicalCaseModal } from "./components/ClinicalCaseModal";
 import { Tools3DMenu } from "./components/Tools3DMenu";
+import { LaahuPresetsDrawer } from "./components/LaahuPresetsDrawer";
+import { resolvePresetIds, type LaahuPreset } from "./data/laahuPresets";
 import { PracticalExamPanel } from "./modules/practicalExam/PracticalExamPanel";
 import { usePracticalExam } from "./modules/practicalExam/usePracticalExam";
 import { PED_CURRICULUM } from "./data/pedCurriculum";
@@ -168,6 +171,9 @@ export function App() {
   const [multiSelectMode, setMultiSelectMode] = useState(false);
 
   const [activeTopic, setActiveTopic] = useState<PedTopic | null>(null);
+  const [activePreset, setActivePreset] = useState<LaahuPreset | null>(null);
+  const [presetsDrawerOpen, setPresetsDrawerOpen] = useState(false);
+  const pendingPresetRef = useRef<LaahuPreset | null>(null);
   const [activeHighlight, setActiveHighlight] = useState<ActiveHighlightState | null>(null);
   const [isolatedGroup, setIsolatedGroup] = useState<IsolatedGroupState | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -485,8 +491,73 @@ export function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [caseModalOpen, selectedIds.length, hiddenIds.length, examActive]);
 
+  const applyPresetToCatalog = (preset: LaahuPreset, targetCatalog: AnatomyNodeMeta[]) => {
+    const { highlightIds, hideIds } = resolvePresetIds(preset, targetCatalog);
+    setActivePreset(preset);
+    setSelectedIds([]);
+    setActiveSelectedId(null);
+    setIsolatedIds(null);
+    setIsolatedGroup(null);
+    setActiveTopic(null);
+    setCasePrefixes([]);
+    setMirrorDissection(false);
+    setPeelMode(false);
+    setClippingConfig(DEFAULT_CLIPPING_CONFIG);
+    setVisibleSystems(preset.visibleSystems);
+    setShowAccessories(preset.showAccessories);
+    setXrayMuscles(preset.xrayMuscles);
+    setAponeurosisTranslucent(preset.aponeurosisTranslucent);
+    setSelectionFocusMode(preset.selectionFocusMode);
+    setHiddenIds(hideIds);
+    if (highlightIds.length > 0) {
+      setActiveHighlight({
+        kind: "functional-group",
+        id: `preset:${preset.id}`,
+        label: preset.title,
+        ids: highlightIds,
+        breakdown: preset.didacticNote
+      });
+      requestAnimationFrame(() => {
+        viewportRef.current?.focusOnIds(highlightIds);
+      });
+    } else {
+      setActiveHighlight(null);
+    }
+  };
+
+  const handleSelectPreset = (preset: LaahuPreset) => {
+    const targetUrl = MODEL_URL_BY_SEX[preset.sex];
+    if (preset.sex !== modelSex || modelUrl !== targetUrl) {
+      pendingPresetRef.current = preset;
+      setActivePreset(preset);
+      setModelSex(preset.sex);
+      setSelectedIds([]);
+      setActiveSelectedId(null);
+      setIsolatedIds(null);
+      setHiddenIds([]);
+      setActiveHighlight(null);
+      setIsolatedGroup(null);
+      setActiveTopic(null);
+      setCasePrefixes([]);
+      setModelUrl(targetUrl);
+      return;
+    }
+    applyPresetToCatalog(preset, catalog);
+  };
+
+  const handleCatalogLoaded = (items: AnatomyNodeMeta[]) => {
+    setCatalog(items);
+    const pending = pendingPresetRef.current;
+    if (pending) {
+      pendingPresetRef.current = null;
+      applyPresetToCatalog(pending, items);
+    }
+  };
+
   const handleSwitchSex = (nextSex: AnatomySex) => {
     if (nextSex === modelSex && modelUrl === MODEL_URL_BY_SEX[nextSex]) return;
+    pendingPresetRef.current = null;
+    setActivePreset(null);
     setModelSex(nextSex);
     setSelectedIds([]);
     setActiveSelectedId(null);
@@ -653,6 +724,7 @@ export function App() {
   };
 
   const handleShowAll = () => {
+    setActivePreset(null);
     setSelectedIds([]);
     setActiveSelectedId(null);
     setSelectionFocusMode("translucent");
@@ -789,8 +861,8 @@ export function App() {
   return (
     <div className="flex h-screen w-screen flex-col bg-[#090d16] text-slate-100">
       {/* Barra Superior */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-slate-800/90 bg-slate-900/95 px-3 md:px-4">
-        <div className="flex shrink-0 items-center gap-2.5">
+      <header className="flex h-13 shrink-0 items-center justify-between gap-2 overflow-x-auto whitespace-nowrap border-b border-slate-800/90 bg-slate-900/95 px-2.5 md:h-14 md:px-4">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => setMobileSidebarOpen(true)}
@@ -799,12 +871,14 @@ export function App() {
           >
             <Menu className="h-4 w-4" />
           </button>
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-500/20 font-bold text-cyan-400 ring-1 ring-cyan-500/30">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cyan-500/20 text-xs font-bold text-cyan-400 ring-1 ring-cyan-500/30 md:h-8 md:w-8 md:text-sm">
             L
           </div>
-          <div>
-            <h1 className="text-sm font-bold tracking-tight text-white">LAAHU Anatomia 3D</h1>
-            <p className="text-[11px] text-slate-400">
+          <div className="min-w-0">
+            <h1 className="text-xs font-bold tracking-tight text-white md:text-sm">
+              LAAHU <span className="hidden sm:inline">Anatomia </span>3D
+            </h1>
+            <p className="hidden text-[11px] text-slate-400 md:block">
               {examActive
                 ? "Modo Prova Prática · Alfinete"
                 : `${modelStatus.label} ${catalog.length > 0 ? `· ${catalog.length} estruturas` : ""}`}
@@ -877,6 +951,22 @@ export function App() {
                 ♀ Fem
               </button>
             </div>
+
+            <div className="mx-0.5 h-5 w-px bg-slate-800" />
+
+            <button
+              type="button"
+              onClick={() => setPresetsDrawerOpen(true)}
+              className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                activePreset
+                  ? "bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/50"
+                  : "bg-cyan-500/15 text-cyan-200 ring-1 ring-cyan-500/35 hover:bg-cyan-500/25"
+              }`}
+              title="Abrir Roteiros Guiados da LAAHU (8 cenas prontas em 1 clique)"
+            >
+              <Compass className="h-3.5 w-3.5" />
+              Roteiros LAAHU
+            </button>
 
             <div className="mx-0.5 h-5 w-px bg-slate-800" />
 
@@ -1123,7 +1213,7 @@ export function App() {
               if (examActive) return;
               handlePeelMesh(meta);
             }}
-            onCatalogLoaded={setCatalog}
+            onCatalogLoaded={handleCatalogLoaded}
             onStatusChange={setModelStatus}
             redactHoverNames={examActive}
           />
@@ -1190,43 +1280,58 @@ export function App() {
             </div>
           )}
 
-          {/* Aviso discreto do destaque ativo (neurovascular ou grupo funcional) */}
+          {/* Aviso discreto do destaque ativo (Roteiro LAAHU, neurovascular ou grupo funcional) */}
           {activeHighlight && !examActive && (
             <div
               role="status"
               title={activeHighlight.breakdown}
-              className="pointer-events-auto absolute left-1/2 top-3 z-30 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-fuchsia-500/40 bg-slate-900/92 py-1.5 pl-3 pr-1.5 text-xs shadow-xl backdrop-blur-md"
+              className="pointer-events-auto absolute left-1/2 top-3 z-30 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col items-center gap-1 rounded-2xl border border-fuchsia-500/40 bg-slate-900/92 px-3 py-1.5 text-xs shadow-xl backdrop-blur-md"
             >
-              <span className="h-2 w-2 shrink-0 rounded-full bg-fuchsia-400 shadow-[0_0_8px_rgba(232,121,249,0.85)]" />
-              <span className="truncate font-semibold text-slate-100">
-                {activeHighlight.label}
-              </span>
-              <span className="shrink-0 text-slate-300">
-                · {activeHighlight.ids.length}{" "}
-                {activeHighlight.ids.length === 1
-                  ? "estrutura destacada"
-                  : "estruturas destacadas"}
-              </span>
-              <button
-                type="button"
-                onClick={handleClearHighlight}
-                className="ml-1 shrink-0 rounded-full bg-fuchsia-500/20 px-2.5 py-1 text-[11px] font-semibold text-fuchsia-200 transition hover:bg-fuchsia-500/35 hover:text-white"
-                title="Limpar destaque"
-              >
-                Limpar
-              </button>
+              <div className="flex w-full items-center gap-2">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-fuchsia-400 shadow-[0_0_8px_rgba(232,121,249,0.85)]" />
+                <span className="truncate font-semibold text-slate-100">
+                  {activeHighlight.label}
+                </span>
+                <span className="shrink-0 text-slate-300">
+                  · {activeHighlight.ids.length}{" "}
+                  {activeHighlight.ids.length === 1
+                    ? "estrutura"
+                    : "estruturas"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePreset(null);
+                    handleClearHighlight();
+                  }}
+                  className="ml-auto shrink-0 rounded-full bg-fuchsia-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-fuchsia-200 transition hover:bg-fuchsia-500/35 hover:text-white"
+                  title="Limpar destaque"
+                >
+                  Limpar
+                </button>
+              </div>
+              {activePreset && activeHighlight.id === `preset:${activePreset.id}` && (
+                <p className="max-w-lg text-center text-[11px] leading-snug text-slate-300">
+                  {activePreset.didacticNote}
+                </p>
+              )}
             </div>
           )}
 
-          {/* Overlay de carregamento do GLB Draco */}
+          {/* Overlay de carregamento do GLB Draco com progresso real (% / MB) */}
           {modelStatus.loading && (
-            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs">
-              <div className="w-72 rounded-2xl border border-slate-800 bg-slate-900/95 p-5 text-center shadow-2xl">
-                <p className="text-xs font-semibold text-cyan-400">{modelStatus.label}</p>
+            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs">
+              <div className="w-full max-w-xs rounded-2xl border border-slate-800 bg-slate-900/95 p-5 text-center shadow-2xl">
+                <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+                  <span className="truncate text-cyan-300">{modelStatus.label}</span>
+                  <span className="shrink-0 font-mono text-cyan-400">
+                    {modelStatus.progress ?? 0}%
+                  </span>
+                </div>
                 <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-800">
                   <div
-                    className="h-full bg-cyan-400 transition-all duration-200"
-                    style={{ width: `${modelStatus.progress ?? 15}%` }}
+                    className="h-full rounded-full bg-cyan-400 transition-all duration-150"
+                    style={{ width: `${Math.max(4, modelStatus.progress ?? 0)}%` }}
                   />
                 </div>
                 <p className="mt-2 text-[11px] text-slate-400">
@@ -1265,6 +1370,13 @@ export function App() {
           />
         </main>
       </div>
+
+      <LaahuPresetsDrawer
+        open={presetsDrawerOpen}
+        activePresetId={activePreset?.id ?? null}
+        onClose={() => setPresetsDrawerOpen(false)}
+        onSelectPreset={handleSelectPreset}
+      />
 
       <ClinicalCaseModal
         open={caseModalOpen}
