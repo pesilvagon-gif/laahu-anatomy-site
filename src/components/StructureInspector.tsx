@@ -146,7 +146,7 @@ export function StructureInspector({
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center p-2 lg:absolute lg:inset-x-auto lg:bottom-auto lg:right-4 lg:top-4 lg:z-20 lg:p-0">
       <aside
         aria-label="Painel de inspeção anatômica"
-        className="animate-sheet-up lg:animate-panel-in pointer-events-auto flex max-h-[44vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-700/75 bg-slate-900/90 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.8)] backdrop-blur-md lg:max-h-[calc(100vh-5.5rem)] lg:w-[368px]"
+        className="laahu-panel animate-sheet-up lg:animate-panel-in pointer-events-auto flex max-h-[44vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border lg:max-h-[calc(100vh-5.5rem)] lg:w-[372px]"
       >
         {/* Barra de topo do card: contagem / modo multi-seleção + minimizar / fechar */}
         <div className="flex shrink-0 items-center justify-between border-b border-slate-800/90 bg-slate-950/45 px-3.5 py-2">
@@ -353,7 +353,7 @@ export function StructureInspector({
                   </>
                 ) : (
                   <>
-                    <h3 className="mt-2 text-[17px] font-bold leading-snug text-white">
+                    <h3 className="laahu-serif mt-2 text-xl font-semibold leading-snug text-white">
                       {displayNamePt}
                     </h3>
 

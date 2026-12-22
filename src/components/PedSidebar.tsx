@@ -1,4 +1,4 @@
-import { useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import {
   BookOpen,
   ChevronDown,
@@ -6,6 +6,7 @@ import {
   Focus,
   Layers,
   ListTree,
+  PanelLeftClose,
   Search,
   Sparkles,
   X
@@ -59,6 +60,8 @@ interface PedSidebarProps {
   activeFunctionalGroupId: string | null;
   isolatedFunctionalGroupId: string | null;
   mobileOpen: boolean;
+  desktopCollapsed?: boolean;
+  onToggleDesktopCollapsed?: () => void;
   onCloseMobile: () => void;
   onSearchChange: (q: string) => void;
   onSelectTopic: (topic: PedTopic | null) => void;
@@ -78,6 +81,8 @@ export function PedSidebar({
   activeFunctionalGroupId,
   isolatedFunctionalGroupId,
   mobileOpen,
+  desktopCollapsed = false,
+  onToggleDesktopCollapsed,
   onCloseMobile,
   onSearchChange,
   onSelectTopic,
@@ -88,6 +93,23 @@ export function PedSidebar({
   const [openModuleIds, setOpenModuleIds] = useState<string[]>(modules.map((m) => m.id));
   const [categoryTab, setCategoryTab] = useState<"Todos" | PedCategory | "Catálogo">("Todos");
   const [catalogSysFilter, setCatalogSysFilter] = useState<"ALL" | AnatomySystem>("ALL");
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Atalho de teclado '/' foca a busca instantaneamente
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      e.preventDefault();
+      if (desktopCollapsed && onToggleDesktopCollapsed) {
+        onToggleDesktopCollapsed();
+      }
+      requestAnimationFrame(() => searchInputRef.current?.focus());
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [desktopCollapsed, onToggleDesktopCollapsed]);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
@@ -154,37 +176,76 @@ export function PedSidebar({
     onSelectStructure(item, additive);
   };
 
+  const QUICK_CHIPS = [
+    { label: "Manguito rotador", query: "manguito" },
+    { label: "Abdome", query: "abdome" },
+    { label: "Jejuno/Íleo", query: "jejuno" },
+    { label: "Pelve", query: "pelve" }
+  ];
+
   const sidebarContent = (
     <aside className="flex h-full w-80 shrink-0 flex-col border-r border-slate-800/90 bg-slate-900/95">
-      <div className="flex items-center gap-2 border-b border-slate-800/90 p-3">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Buscar músculo ou osso (PT, Latim, EN)..."
-            className="w-full rounded-lg border border-slate-700/80 bg-slate-950 py-2 pl-9 pr-7 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
-          />
-          {searchQuery && (
+      <div className="space-y-2 border-b border-slate-800/90 p-3">
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Buscar estrutura (PT, Latim, EN)..."
+              className="w-full rounded-xl border border-slate-700/80 bg-slate-950 py-2 pl-9 pr-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[var(--laahu-accent)] focus:outline-none"
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => onSearchChange("")}
+                className="absolute right-2 top-2 rounded p-0.5 text-slate-400 hover:text-white"
+                title="Limpar busca"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ) : (
+              <kbd className="pointer-events-none absolute right-2 top-2 rounded border border-slate-700/80 px-1 font-mono text-[9.5px] text-slate-400">
+                /
+              </kbd>
+            )}
+          </div>
+          {onToggleDesktopCollapsed && (
             <button
               type="button"
-              onClick={() => onSearchChange("")}
-              className="absolute right-2 top-2 rounded p-0.5 text-slate-400 hover:text-white"
-              title="Limpar busca"
+              onClick={onToggleDesktopCollapsed}
+              className="hidden rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white md:inline-flex"
+              title="Recolher barra lateral (Modo Foco no 3D)"
+              aria-label="Recolher barra lateral"
             >
-              <X className="h-3.5 w-3.5" />
+              <PanelLeftClose className="h-4 w-4" />
             </button>
           )}
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white md:hidden"
+            aria-label="Fechar menu lateral"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onCloseMobile}
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white md:hidden"
-          aria-label="Fechar menu lateral"
-        >
-          <X className="h-4 w-4" />
-        </button>
+
+        {/* Chips rápidos de estudo */}
+        <div className="flex flex-wrap gap-1">
+          {QUICK_CHIPS.map((chip) => (
+            <button
+              key={chip.label}
+              type="button"
+              onClick={() => onSearchChange(chip.query)}
+              className="rounded-full border border-slate-800 bg-slate-950/70 px-2 py-0.5 text-[10px] font-medium text-slate-300 transition hover:border-[var(--laahu-accent-ring)] hover:text-white"
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
@@ -503,7 +564,7 @@ export function PedSidebar({
 
   return (
     <>
-      <div className="hidden h-full md:block">{sidebarContent}</div>
+      {!desktopCollapsed && <div className="hidden h-full md:block">{sidebarContent}</div>}
       {mobileOpen && (
         <div className="fixed inset-0 z-40 flex md:hidden">
           <div

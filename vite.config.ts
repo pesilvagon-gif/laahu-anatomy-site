@@ -9,14 +9,14 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["icons/icon-192.svg", "icons/icon-512.svg"],
+      includeAssets: ["logo-laahu.png", "icons/icon-192.svg", "icons/icon-512.svg"],
       manifest: {
         name: "LAAHU Anatomia 3D",
         short_name: "LAAHU 3D",
         description:
           "Atlas anatômico 3D interativo da Liga Acadêmica (LAAHU), organizado pela PED da faculdade com suporte a casos clínicos por IA.",
-        theme_color: "#0b1120",
-        background_color: "#0b1120",
+        theme_color: "#110c0d",
+        background_color: "#110c0d",
         display: "standalone",
         orientation: "any",
         start_url: "/",

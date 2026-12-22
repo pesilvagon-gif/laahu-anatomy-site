@@ -63,6 +63,8 @@ interface AnatomyViewportProps {
   onStatusChange: (status: ModelStatus) => void;
   /** Oculta o rótulo flutuante de hover (usado no Modo Prova para não revelar nomes). */
   redactHoverNames?: boolean;
+  /** Tema visual ativo (sincroniza fundo da cena e grade de chão). */
+  theme?: "dark" | "light";
 }
 
 const VALID_SYSTEMS = new Set<AnatomySystem>([
@@ -980,7 +982,8 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
       onPeelMesh,
       onCatalogLoaded,
       onStatusChange,
-      redactHoverNames = false
+      redactHoverNames = false,
+      theme = "dark"
     }: AnatomyViewportProps,
     ref
   ) {
@@ -1024,6 +1027,8 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
 
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const sceneRef = useRef<THREE.Scene | null>(null);
+  const gridRef = useRef<THREE.GridHelper | null>(null);
   const rootGroupRef = useRef<THREE.Group | null>(null);
   const tweenRef = useRef<CameraTween | null>(null);
   const lastFocusTriggerRef = useRef(focusSelectedTrigger);
@@ -1229,7 +1234,8 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
     if (!container) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x090d16);
+    scene.background = null;
+    sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.03, 12);
     camera.position.copy(HOME_POSITION);
@@ -1237,8 +1243,10 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
+      alpha: true,
       powerPreference: "high-performance"
     });
+    renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1270,8 +1278,14 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
     fillLight.position.set(0, -1.2, 2.2);
     scene.add(fillLight);
 
-    const grid = new THREE.GridHelper(2.6, 16, 0x1e293b, 0x0f172a);
+    const grid = new THREE.GridHelper(
+      2.6,
+      16,
+      theme === "light" ? 0xc8b9a6 : 0x3a262b,
+      theme === "light" ? 0xdfd4c4 : 0x221619
+    );
     scene.add(grid);
+    gridRef.current = grid;
 
     const rootGroup = new THREE.Group();
     scene.add(rootGroup);
@@ -1453,6 +1467,9 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
 
     return () => {
       cancelAnimationFrame(rafId);
+      gridRef.current?.dispose();
+      gridRef.current = null;
+      sceneRef.current = null;
       resizeObserver.disconnect();
       canvas.removeEventListener("pointerdown", handlePointerDown);
       canvas.removeEventListener("pointerup", handlePointerUp);
@@ -1471,6 +1488,24 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
       }
     };
   }, []);
+
+  // Sincroniza a grade de chão com o tema (Dark / Light) em tempo real
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    if (gridRef.current) {
+      scene.remove(gridRef.current);
+      gridRef.current.dispose();
+    }
+    const nextGrid = new THREE.GridHelper(
+      2.6,
+      16,
+      theme === "light" ? 0xc8b9a6 : 0x3a262b,
+      theme === "light" ? 0xdfd4c4 : 0x221619
+    );
+    scene.add(nextGrid);
+    gridRef.current = nextGrid;
+  }, [theme]);
 
   // Carrega human_anatomy.glb e injeta shader de tendão/aponeurose em memória
   useEffect(() => {
@@ -2096,7 +2131,7 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
   }, [peelMode, redactHoverNames]);
 
   return (
-    <div className="relative h-full w-full select-none">
+    <div className="laahu-viewport-bg relative h-full w-full select-none">
       <div ref={containerRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
       <div
         ref={hoverBadgeRef}

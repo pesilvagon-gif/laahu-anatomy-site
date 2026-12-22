@@ -103,7 +103,7 @@ export function ClinicalCaseModal({
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3 md:px-5 md:py-3.5">
           <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-cyan-400" />
-            <h2 className="text-sm font-bold text-white md:text-base">
+            <h2 className="laahu-serif text-base font-semibold text-white md:text-lg">
               Casos IA — Leitor Anatomoclínico (LAAHU)
             </h2>
           </div>

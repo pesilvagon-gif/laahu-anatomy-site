@@ -1,8 +1,56 @@
 @import "tailwindcss";
 
 @layer base {
-  :root {
+  /* =========================================================================
+     IDENTIDADE VISUAL LAAHU — Vinho Anatômico + Marfim Pergaminho + Sépia
+     ========================================================================= */
+  :root,
+  [data-theme="dark"] {
     color-scheme: dark;
+    --laahu-app-bg: #110c0d;
+    --laahu-viewport-bg: radial-gradient(circle at 50% 42%, #201518 0%, #140d0f 58%, #0d0809 100%);
+    --laahu-panel-bg: rgba(24, 17, 19, 0.86);
+    --laahu-panel-solid: #191214;
+    --laahu-surface-bg: rgba(36, 25, 28, 0.78);
+    --laahu-surface-hover: rgba(54, 37, 41, 0.88);
+    --laahu-border: rgba(244, 239, 230, 0.11);
+    --laahu-border-strong: rgba(244, 239, 230, 0.2);
+    --laahu-text: #f4efe6;
+    --laahu-text-secondary: #b8a6a2;
+    --laahu-text-muted: #8a7875;
+    --laahu-accent: #c85a66;
+    --laahu-accent-hover: #d86e79;
+    --laahu-accent-soft: rgba(200, 90, 102, 0.18);
+    --laahu-accent-ring: rgba(200, 90, 102, 0.48);
+    --laahu-accent-contrast: #160c0e;
+    --laahu-gold: #c9a97e;
+    --laahu-gold-soft: rgba(201, 169, 126, 0.16);
+    --laahu-shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.78);
+    --laahu-scroll: rgba(201, 169, 126, 0.24);
+  }
+
+  [data-theme="light"] {
+    color-scheme: light;
+    --laahu-app-bg: #f4efe6;
+    --laahu-viewport-bg: radial-gradient(circle at 50% 42%, #faf7f1 0%, #f1e9dc 58%, #e4d9c9 100%);
+    --laahu-panel-bg: rgba(251, 248, 242, 0.9);
+    --laahu-panel-solid: #fbf8f2;
+    --laahu-surface-bg: rgba(240, 232, 220, 0.72);
+    --laahu-surface-hover: rgba(230, 219, 204, 0.92);
+    --laahu-border: rgba(74, 20, 26, 0.12);
+    --laahu-border-strong: rgba(74, 20, 26, 0.24);
+    --laahu-text: #241416;
+    --laahu-text-secondary: #6e5654;
+    --laahu-text-muted: #8b726f;
+    --laahu-accent: #6c1f28;
+    --laahu-accent-hover: #7e2630;
+    --laahu-accent-soft: rgba(108, 31, 40, 0.11);
+    --laahu-accent-ring: rgba(108, 31, 40, 0.36);
+    --laahu-accent-contrast: #fbf8f2;
+    --laahu-gold: #9a6f3d;
+    --laahu-gold-soft: rgba(154, 111, 61, 0.13);
+    --laahu-shadow: 0 18px 44px -16px rgba(58, 22, 27, 0.2);
+    --laahu-scroll: rgba(92, 27, 34, 0.22);
   }
 
   html,
@@ -12,16 +60,22 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    background-color: #090d16;
-    color: #f1f5f9;
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    background-color: var(--laahu-app-bg);
+    color: var(--laahu-text);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
-  /* Scrollbars discretas e refinadas para cards e sidebars */
+  ::selection {
+    background-color: var(--laahu-accent-soft);
+    color: var(--laahu-text);
+  }
+
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+    scrollbar-color: var(--laahu-scroll) transparent;
   }
 
   *::-webkit-scrollbar {
@@ -34,13 +88,231 @@
   }
 
   *::-webkit-scrollbar-thumb {
-    background: rgba(148, 163, 184, 0.25);
+    background: var(--laahu-scroll);
     border-radius: 9999px;
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background: rgba(148, 163, 184, 0.45);
+    background: var(--laahu-accent-ring);
   }
+}
+
+.laahu-serif {
+  font-family: "Newsreader", Georgia, "Times New Roman", serif;
+}
+
+.laahu-viewport-bg {
+  background: var(--laahu-viewport-bg);
+}
+
+.laahu-panel {
+  background-color: var(--laahu-panel-bg);
+  border-color: var(--laahu-border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--laahu-shadow);
+}
+
+.laahu-surface {
+  background-color: var(--laahu-surface-bg);
+  border-color: var(--laahu-border);
+}
+
+.laahu-logo-badge {
+  border-radius: 9999px;
+  background-color: #fbf8f2;
+  border: 1px solid var(--laahu-border-strong);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  object-fit: cover;
+}
+
+/* =========================================================================
+   ADAPTAÇÃO GLOBAL DE PALETA (Obsidiana Quente no Dark / Pergaminho no Light)
+   Mantém todos os componentes, modais e Prova Prática 100% harmônicos.
+   ========================================================================= */
+[data-theme="dark"] .bg-slate-950,
+[data-theme="dark"] .bg-slate-950\/95,
+[data-theme="dark"] .bg-slate-950\/80,
+[data-theme="dark"] .bg-slate-950\/70,
+[data-theme="dark"] .bg-slate-950\/65,
+[data-theme="dark"] .bg-slate-950\/60,
+[data-theme="dark"] .bg-slate-950\/50,
+[data-theme="dark"] .bg-slate-950\/45 {
+  background-color: rgba(17, 12, 13, 0.78);
+}
+
+[data-theme="dark"] .bg-slate-900,
+[data-theme="dark"] .bg-slate-900\/98,
+[data-theme="dark"] .bg-slate-900\/95,
+[data-theme="dark"] .bg-slate-900\/92,
+[data-theme="dark"] .bg-slate-900\/90,
+[data-theme="dark"] .bg-slate-900\/88,
+[data-theme="dark"] .bg-slate-900\/85 {
+  background-color: var(--laahu-panel-bg);
+}
+
+[data-theme="dark"] .bg-slate-800,
+[data-theme="dark"] .bg-slate-800\/90,
+[data-theme="dark"] .bg-slate-800\/80,
+[data-theme="dark"] .bg-slate-800\/70,
+[data-theme="dark"] .bg-slate-800\/60 {
+  background-color: var(--laahu-surface-bg);
+}
+
+[data-theme="dark"] .border-slate-800,
+[data-theme="dark"] .border-slate-800\/90,
+[data-theme="dark"] .border-slate-800\/80,
+[data-theme="dark"] .border-slate-700,
+[data-theme="dark"] .border-slate-700\/80,
+[data-theme="dark"] .border-slate-700\/75 {
+  border-color: var(--laahu-border);
+}
+
+[data-theme="dark"] .text-slate-400 {
+  color: var(--laahu-text-secondary);
+}
+
+[data-theme="dark"] .text-slate-300 {
+  color: #ddd0cc;
+}
+
+[data-theme="dark"] .text-slate-100,
+[data-theme="dark"] .text-slate-200 {
+  color: var(--laahu-text);
+}
+
+/* --- LIGHT MODE: Atlas Editorial / Pergaminho --- */
+[data-theme="light"] .bg-slate-950,
+[data-theme="light"] .bg-slate-950\/95,
+[data-theme="light"] .bg-slate-950\/80,
+[data-theme="light"] .bg-slate-950\/70,
+[data-theme="light"] .bg-slate-950\/65,
+[data-theme="light"] .bg-slate-950\/60,
+[data-theme="light"] .bg-slate-950\/50,
+[data-theme="light"] .bg-slate-950\/45 {
+  background-color: rgba(241, 233, 221, 0.78);
+}
+
+[data-theme="light"] .bg-slate-900,
+[data-theme="light"] .bg-slate-900\/98,
+[data-theme="light"] .bg-slate-900\/95,
+[data-theme="light"] .bg-slate-900\/92,
+[data-theme="light"] .bg-slate-900\/90,
+[data-theme="light"] .bg-slate-900\/88,
+[data-theme="light"] .bg-slate-900\/85 {
+  background-color: var(--laahu-panel-bg);
+}
+
+[data-theme="light"] .bg-slate-800,
+[data-theme="light"] .bg-slate-800\/90,
+[data-theme="light"] .bg-slate-800\/80,
+[data-theme="light"] .bg-slate-800\/70,
+[data-theme="light"] .bg-slate-800\/60 {
+  background-color: var(--laahu-surface-bg);
+}
+
+[data-theme="light"] .hover\:bg-slate-800:hover,
+[data-theme="light"] .hover\:bg-slate-800\/70:hover,
+[data-theme="light"] .hover\:bg-slate-700:hover {
+  background-color: var(--laahu-surface-hover);
+}
+
+[data-theme="light"] .border-slate-800,
+[data-theme="light"] .border-slate-800\/90,
+[data-theme="light"] .border-slate-800\/80,
+[data-theme="light"] .border-slate-700,
+[data-theme="light"] .border-slate-700\/80,
+[data-theme="light"] .border-slate-700\/75 {
+  border-color: var(--laahu-border);
+}
+
+[data-theme="light"] .text-white,
+[data-theme="light"] .text-slate-100,
+[data-theme="light"] .text-slate-200 {
+  color: var(--laahu-text);
+}
+
+[data-theme="light"] .text-slate-300 {
+  color: #442c2e;
+}
+
+[data-theme="light"] .text-slate-400,
+[data-theme="light"] .text-slate-500 {
+  color: var(--laahu-text-secondary);
+}
+
+[data-theme="light"] .text-cyan-400,
+[data-theme="light"] .text-cyan-300,
+[data-theme="light"] .text-cyan-200,
+[data-theme="light"] .text-cyan-100 {
+  color: #6c1f28;
+}
+
+[data-theme="light"] .bg-cyan-500 {
+  background-color: #6c1f28;
+  color: #fbf8f2;
+}
+
+[data-theme="light"] .bg-cyan-500:hover {
+  background-color: #7e2630;
+}
+
+[data-theme="light"] .bg-cyan-500\/25,
+[data-theme="light"] .bg-cyan-500\/20,
+[data-theme="light"] .bg-cyan-500\/15,
+[data-theme="light"] .bg-cyan-500\/12 {
+  background-color: rgba(108, 31, 40, 0.12);
+}
+
+[data-theme="light"] .ring-cyan-400\/50,
+[data-theme="light"] .ring-cyan-400\/40,
+[data-theme="light"] .ring-cyan-500\/35,
+[data-theme="light"] .border-cyan-400\/60,
+[data-theme="light"] .border-cyan-500\/35 {
+  border-color: rgba(108, 31, 40, 0.35);
+  --tw-ring-color: rgba(108, 31, 40, 0.35);
+}
+
+[data-theme="light"] .text-amber-300,
+[data-theme="light"] .text-amber-200,
+[data-theme="light"] .text-amber-100\/90 {
+  color: #8a5614;
+}
+
+[data-theme="light"] .text-rose-300,
+[data-theme="light"] .text-rose-200,
+[data-theme="light"] .text-pink-200 {
+  color: #8b1e2d;
+}
+
+[data-theme="light"] .text-emerald-300,
+[data-theme="light"] .text-emerald-200,
+[data-theme="light"] .text-emerald-100 {
+  color: #166534;
+}
+
+[data-theme="light"] .text-fuchsia-300,
+[data-theme="light"] .text-fuchsia-200,
+[data-theme="light"] .text-fuchsia-100 {
+  color: #7e1d5c;
+}
+
+[data-theme="light"] .text-sky-300,
+[data-theme="light"] .text-sky-200 {
+  color: #0c5686;
+}
+
+[data-theme="light"] .text-orange-200,
+[data-theme="light"] .text-yellow-200,
+[data-theme="light"] .text-red-200,
+[data-theme="light"] .text-teal-200 {
+  color: #5c1b22;
+}
+
+/* Backdrop escuro para modais no Light Mode */
+[data-theme="light"] .fixed.inset-0.bg-slate-950\/80,
+[data-theme="light"] .fixed.inset-0.bg-slate-950\/65 {
+  background-color: rgba(36, 20, 22, 0.45);
 }
 
 @keyframes panelIn {

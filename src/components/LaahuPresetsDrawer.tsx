@@ -36,7 +36,7 @@ export function LaahuPresetsDrawer({
               <Compass className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-white">Roteiros LAAHU</h2>
+              <h2 className="laahu-serif text-base font-semibold text-white">Roteiros LAAHU</h2>
               <p className="text-[11px] text-slate-400">
                 8 cenas anatômicas prontas em 1 clique
               </p>

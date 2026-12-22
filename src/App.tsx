@@ -12,11 +12,13 @@ import {
   Layers,
   LogOut,
   Menu,
+  Moon,
+  PanelLeftOpen,
   RotateCcw,
-  Scan,
   Share2,
   ShieldPlus,
   Sparkles,
+  Sun,
   Upload,
   X
 } from "lucide-react";
@@ -180,6 +182,28 @@ export function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    try {
+      const saved = localStorage.getItem("laahu-theme");
+      return saved === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    try {
+      localStorage.setItem("laahu-theme", theme);
+    } catch {
+      // ignora restrições de storage privado
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute("content", theme === "light" ? "#f4efe6" : "#110c0d");
+    }
+  }, [theme]);
 
   const [visibleSystems, setVisibleSystems] = useState<Record<AnatomySystem, boolean>>(
     () => initialShare?.visibleSystems ?? DEFAULT_VISIBLE_SYSTEMS
@@ -913,80 +937,50 @@ export function App() {
   }, [catalog, isolatedIds]);
 
   return (
-    <div className="flex h-screen w-screen flex-col bg-[#090d16] text-slate-100">
-      {/* Barra Superior */}
-      <header className="flex h-13 shrink-0 items-center justify-between gap-2 overflow-x-auto whitespace-nowrap border-b border-slate-800/90 bg-slate-900/95 px-2.5 md:h-14 md:px-4">
+    <div className="flex h-screen w-screen flex-col bg-[var(--laahu-app-bg)] text-[var(--laahu-text)]">
+      {/* Barra Superior em 3 Zonas: Marca/Sexo | Camadas Anatômicas | Estudo & Tema */}
+      <header className="laahu-panel z-30 flex h-14 shrink-0 items-center justify-between gap-2 overflow-x-auto whitespace-nowrap border-b px-2.5 md:px-4">
+        {/* Zona Esquerda: Logo Oficial LAAHU + Título + Seletor Masc/Fem */}
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => setMobileSidebarOpen(true)}
-            className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 md:hidden"
+            className="rounded-lg bg-[var(--laahu-surface-bg)] p-1.5 text-[var(--laahu-text-secondary)] hover:bg-[var(--laahu-surface-hover)] hover:text-[var(--laahu-text)] md:hidden"
             aria-label={examActive ? "Abrir painel da Prova Prática" : "Abrir menu da PED"}
           >
             <Menu className="h-4 w-4" />
           </button>
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cyan-500/20 text-xs font-bold text-cyan-400 ring-1 ring-cyan-500/30 md:h-8 md:w-8 md:text-sm">
-            L
-          </div>
+
+          <img
+            src="/logo-laahu.png"
+            alt="Brasão LAAHU"
+            className="laahu-logo-badge h-8 w-8 shrink-0 md:h-9 md:w-9"
+          />
+
           <div className="min-w-0">
-            <h1 className="text-xs font-bold tracking-tight text-white md:text-sm">
-              LAAHU <span className="hidden sm:inline">Anatomia </span>3D
+            <h1 className="laahu-serif text-sm font-bold leading-tight tracking-tight text-[var(--laahu-text)] md:text-base">
+              LAAHU <span className="hidden font-sans text-xs font-semibold text-[var(--laahu-text-secondary)] sm:inline">Anatomia 3D</span>
             </h1>
-            <p className="hidden text-[11px] text-slate-400 md:block">
+            <p className="hidden text-[10.5px] leading-tight text-[var(--laahu-text-secondary)] lg:block">
               {examActive
                 ? "Modo Prova Prática · Alfinete"
                 : `${modelStatus.label} ${catalog.length > 0 ? `· ${catalog.length} estruturas` : ""}`}
             </p>
           </div>
-        </div>
 
-        {examActive ? (
-          <div className="flex shrink-0 items-center gap-1.5">
-            <div className="hidden items-center gap-2 rounded-lg border border-fuchsia-500/35 bg-fuchsia-500/10 px-2.5 py-1.5 text-xs sm:flex">
-              <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-fuchsia-300" />
-              <span className="font-semibold text-fuchsia-100">Prova Prática</span>
-              <span className="hidden text-[11px] text-slate-300 sm:inline">
-                {exam.phase === "config"
-                  ? "Configuração"
-                  : exam.phase === "running"
-                  ? `Questão ${exam.currentIndex + 1}/${exam.totalCount}`
-                  : "Resumo"}
-              </span>
-              {exam.phase === "running" && (
-                <span className="rounded-md bg-slate-950/60 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-fuchsia-200 ring-1 ring-fuchsia-400/25">
-                  {exam.correctCount}✓ · {exam.wrongCount}✗
-                </span>
-              )}
-              {exam.phase === "summary" && (
-                <span className="rounded-md bg-slate-950/60 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-fuchsia-200 ring-1 ring-fuchsia-400/25">
-                  {exam.correctCount}/{exam.totalCount}
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={handleExitExam}
-              className="flex items-center gap-1.5 rounded-lg bg-rose-500/20 px-2.5 py-1.5 text-xs font-semibold text-rose-200 ring-1 ring-rose-400/40 transition hover:bg-rose-500/30"
-              title="Sair do Modo Prova Prática e restaurar o modo normal"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Sair da prova
-            </button>
-          </div>
-        ) : (
-          <div className="flex shrink-0 items-center gap-1.5">
+          {!examActive && (
             <div
-              className="flex items-center rounded-lg border border-slate-700/80 bg-slate-950/70 p-0.5"
+              className="ml-1 flex items-center rounded-xl border border-[var(--laahu-border)] bg-[var(--laahu-surface-bg)] p-0.5"
               role="group"
               aria-label="Selecionar modelo anatômico por sexo"
             >
               <button
                 type="button"
                 onClick={() => handleSwitchSex("male")}
-                className={`rounded-md px-2 py-1 text-xs font-semibold transition ${
+                className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
                   modelSex === "male" && !modelUrl.startsWith("blob:")
-                    ? "bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/50"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-[var(--laahu-accent)] text-[var(--laahu-accent-contrast)] shadow-xs"
+                    : "text-[var(--laahu-text-secondary)] hover:text-[var(--laahu-text)]"
                 }`}
                 title="Carregar modelo anatômico masculino"
               >
@@ -995,206 +989,189 @@ export function App() {
               <button
                 type="button"
                 onClick={() => handleSwitchSex("female")}
-                className={`rounded-md px-2 py-1 text-xs font-semibold transition ${
+                className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
                   modelSex === "female" && !modelUrl.startsWith("blob:")
-                    ? "bg-pink-500/25 text-pink-200 ring-1 ring-pink-400/50"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-[var(--laahu-accent)] text-[var(--laahu-accent-contrast)] shadow-xs"
+                    : "text-[var(--laahu-text-secondary)] hover:text-[var(--laahu-text)]"
                 }`}
-                title="Carregar modelo anatômico feminino"
+                title="Carregar modelo anatômico feminino (sob demanda)"
               >
                 ♀ Fem
               </button>
             </div>
+          )}
+        </div>
 
-            <div className="mx-0.5 h-5 w-px bg-slate-800" />
-
+        {examActive ? (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <div className="hidden items-center gap-2 rounded-xl border border-[var(--laahu-accent-ring)] bg-[var(--laahu-accent-soft)] px-2.5 py-1.5 text-xs sm:flex">
+              <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-[var(--laahu-accent)]" />
+              <span className="font-semibold text-[var(--laahu-text)]">Prova Prática</span>
+              <span className="hidden text-[11px] text-[var(--laahu-text-secondary)] sm:inline">
+                {exam.phase === "config"
+                  ? "Configuração"
+                  : exam.phase === "running"
+                  ? `Questão ${exam.currentIndex + 1}/${exam.totalCount}`
+                  : "Resumo"}
+              </span>
+              {exam.phase === "running" && (
+                <span className="rounded-md bg-[var(--laahu-panel-solid)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--laahu-text)]">
+                  {exam.correctCount}✓ · {exam.wrongCount}✗
+                </span>
+              )}
+              {exam.phase === "summary" && (
+                <span className="rounded-md bg-[var(--laahu-panel-solid)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--laahu-text)]">
+                  {exam.correctCount}/{exam.totalCount}
+                </span>
+              )}
+            </div>
             <button
               type="button"
-              onClick={() => setPresetsDrawerOpen(true)}
-              className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-                activePreset
-                  ? "bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/50"
-                  : "bg-cyan-500/15 text-cyan-200 ring-1 ring-cyan-500/35 hover:bg-cyan-500/25"
-              }`}
-              title="Abrir Roteiros Guiados da LAAHU (8 cenas prontas em 1 clique)"
+              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              className="rounded-xl bg-[var(--laahu-surface-bg)] p-1.5 text-[var(--laahu-text-secondary)] hover:bg-[var(--laahu-surface-hover)] hover:text-[var(--laahu-text)]"
+              title={theme === "dark" ? "Alternar para Tema Claro (Pergaminho)" : "Alternar para Tema Escuro (Estúdio)"}
             >
-              <Compass className="h-3.5 w-3.5" />
-              Roteiros LAAHU
+              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
-
-            <div className="mx-0.5 h-5 w-px bg-slate-800" />
-
             <button
               type="button"
-              onClick={() => toggleSystem("Skeletal")}
-            className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
-              visibleSystems.Skeletal
-                ? "bg-amber-100/15 text-amber-200 ring-1 ring-amber-200/40"
-                : "bg-slate-800 text-slate-400"
-            }`}
-          >
-            <Bone className="h-3.5 w-3.5" />
-            Ossos
-          </button>
-
-          <button
-            type="button"
-            onClick={() => toggleSystem("Muscular")}
-            className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
-              visibleSystems.Muscular
-                ? "bg-rose-500/20 text-rose-200 ring-1 ring-rose-400/40"
-                : "bg-slate-800 text-slate-400"
-            }`}
-          >
-            <Dumbbell className="h-3.5 w-3.5" />
-            Músculos
-          </button>
-
-          <button
-            type="button"
-            onClick={() => toggleSystem("Visceral")}
-            className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
-              visibleSystems.Visceral
-                ? "bg-orange-500/20 text-orange-200 ring-1 ring-orange-400/40"
-                : "bg-slate-800 text-slate-400"
-            }`}
-          >
-            <Activity className="h-3.5 w-3.5" />
-            Vísceras
-          </button>
-
-          <button
-            type="button"
-            onClick={() => toggleSystem("Vascular")}
-            className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
-              visibleSystems.Vascular
-                ? "bg-red-500/25 text-red-200 ring-1 ring-red-400/50"
-                : "bg-slate-800 text-slate-400"
-            }`}
-          >
-            <HeartPulse className="h-3.5 w-3.5" />
-            Vasos
-          </button>
-
-          <button
-            type="button"
-            onClick={() => toggleSystem("Nervous")}
-            className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
-              visibleSystems.Nervous
-                ? "bg-yellow-500/20 text-yellow-200 ring-1 ring-yellow-400/40"
-                : "bg-slate-800 text-slate-400"
-            }`}
-          >
-            <Brain className="h-3.5 w-3.5" />
-            Nervos
-          </button>
-
-          <button
-            type="button"
-            onClick={() => toggleSystem("Lymphoid")}
-            className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
-              visibleSystems.Lymphoid
-                ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40"
-                : "bg-slate-800 text-slate-400"
-            }`}
-          >
-            <ShieldPlus className="h-3.5 w-3.5" />
-            Linfoide
-          </button>
-
-          <div className="mx-1 h-5 w-px bg-slate-800" />
-
-          <button
-            type="button"
-            onClick={() => setShowAccessories((a) => !a)}
-            className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
-              showAccessories
-                ? "bg-teal-500/20 text-teal-200 ring-1 ring-teal-400/40"
-                : "bg-slate-800 text-slate-400"
-            }`}
-            title="Mostrar/ocultar fáscias, bursas, bainhas tendíneas e ligamentos"
-          >
-            Fáscias/Bursas
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setXrayMuscles((x) => !x)}
-            className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
-              xrayMuscles
-                ? "bg-cyan-500 text-slate-950"
-                : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-            }`}
-            title="Deixar toda a camada muscular semitransparente"
-          >
-            <Scan className="h-3.5 w-3.5" />
-            Raio-X
-          </button>
-
-          <button
-            type="button"
-            onClick={handleShowAll}
-            className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-700"
-          >
-            <Eye className="h-3.5 w-3.5" />
-            Resetar
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setResetCameraTrigger((n) => n + 1)}
-            className="flex items-center rounded-lg bg-slate-800 p-1.5 text-xs text-slate-300 hover:bg-slate-700"
-            title="Centralizar câmera"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-          </button>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".glb,.gltf"
-            className="hidden"
-            onChange={(e) => handleLoadLocalGlb(e.target.files?.[0])}
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
-            title="Abrir outro arquivo .glb local"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            .GLB
-          </button>
-
-          <button
-            type="button"
-            onClick={handleShare}
-            className="flex items-center gap-1.5 rounded-lg bg-emerald-500/20 px-2.5 py-1.5 text-xs font-semibold text-emerald-200 ring-1 ring-emerald-400/40 transition hover:bg-emerald-500/30"
-            title="Copiar link com câmera, camadas ativas, estruturas ocultas, aponeurose e seleção atual"
-          >
-            <Share2 className="h-3.5 w-3.5" />
-            Compartilhar
-          </button>
-
-          <button
-            type="button"
-            onClick={handleEnterExam}
-            className="flex items-center gap-1.5 rounded-lg bg-fuchsia-500/20 px-2.5 py-1.5 text-xs font-semibold text-fuchsia-200 ring-1 ring-fuchsia-400/40 transition hover:bg-fuchsia-500/30"
-            title="Abrir o Modo Prova Prática (Alfinete)"
-          >
-            <ClipboardCheck className="h-3.5 w-3.5" />
-            Prova Prática
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setCaseModalOpen(true)}
-            className="flex items-center gap-1.5 rounded-lg bg-cyan-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            Casos IA
-          </button>
+              onClick={handleExitExam}
+              className="flex items-center gap-1.5 rounded-xl bg-[var(--laahu-accent)] px-2.5 py-1.5 text-xs font-semibold text-[var(--laahu-accent-contrast)] transition hover:bg-[var(--laahu-accent-hover)]"
+              title="Sair do Modo Prova Prática e restaurar o modo normal"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sair da prova
+            </button>
           </div>
+        ) : (
+          <>
+            {/* Zona Central: Pílulas das Camadas Anatômicas */}
+            <div className="flex shrink-0 items-center gap-1 rounded-xl border border-[var(--laahu-border)] bg-[var(--laahu-surface-bg)] p-0.5">
+              {(
+                [
+                  ["Skeletal", "Ossos", Bone],
+                  ["Muscular", "Músculos", Dumbbell],
+                  ["Visceral", "Vísceras", Activity],
+                  ["Vascular", "Vasos", HeartPulse],
+                  ["Nervous", "Nervos", Brain],
+                  ["Lymphoid", "Linfoide", ShieldPlus]
+                ] as const
+              ).map(([sys, label, Icon]) => {
+                const active = visibleSystems[sys];
+                return (
+                  <button
+                    key={sys}
+                    type="button"
+                    onClick={() => toggleSystem(sys)}
+                    className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-semibold transition ${
+                      active
+                        ? "bg-[var(--laahu-accent)] text-[var(--laahu-accent-contrast)] shadow-xs"
+                        : "text-[var(--laahu-text-secondary)] hover:bg-[var(--laahu-surface-hover)] hover:text-[var(--laahu-text)]"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Zona Direita: Ações de Estudo + Ícones Discretos (Tema, Compartilhar, Resetar) */}
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPresetsDrawerOpen(true)}
+                className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
+                  activePreset
+                    ? "border-[var(--laahu-accent)] bg-[var(--laahu-accent-soft)] text-[var(--laahu-accent)]"
+                    : "border-[var(--laahu-border)] bg-[var(--laahu-surface-bg)] text-[var(--laahu-text)] hover:bg-[var(--laahu-surface-hover)]"
+                }`}
+                title="Roteiros Guiados da LAAHU (8 cenas prontas em 1 clique)"
+              >
+                <Compass className="h-3.5 w-3.5 text-[var(--laahu-accent)]" />
+                Roteiros
+              </button>
+
+              <button
+                type="button"
+                onClick={handleEnterExam}
+                className="flex items-center gap-1.5 rounded-xl border border-[var(--laahu-border)] bg-[var(--laahu-surface-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--laahu-text)] transition hover:bg-[var(--laahu-surface-hover)]"
+                title="Abrir o Modo Prova Prática (Alfinete)"
+              >
+                <ClipboardCheck className="h-3.5 w-3.5 text-[var(--laahu-gold)]" />
+                Prova
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCaseModalOpen(true)}
+                className="flex items-center gap-1.5 rounded-xl bg-[var(--laahu-accent)] px-2.5 py-1.5 text-xs font-semibold text-[var(--laahu-accent-contrast)] shadow-xs transition hover:bg-[var(--laahu-accent-hover)]"
+                title="Leitor de Casos Clínicos com IA"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Casos IA
+              </button>
+
+              <div className="mx-0.5 h-5 w-px bg-[var(--laahu-border-strong)]" />
+
+              <button
+                type="button"
+                onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+                className="rounded-xl bg-[var(--laahu-surface-bg)] p-1.5 text-[var(--laahu-text-secondary)] transition hover:bg-[var(--laahu-surface-hover)] hover:text-[var(--laahu-text)]"
+                title={theme === "dark" ? "Tema Claro (Atlas Pergaminho)" : "Tema Escuro (Estúdio Anatômico)"}
+                aria-label="Alternar tema claro ou escuro"
+              >
+                {theme === "dark" ? <Sun className="h-4 w-4 text-[var(--laahu-gold)]" /> : <Moon className="h-4 w-4 text-[var(--laahu-accent)]" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleShare}
+                className="rounded-xl bg-[var(--laahu-surface-bg)] p-1.5 text-[var(--laahu-text-secondary)] transition hover:bg-[var(--laahu-surface-hover)] hover:text-[var(--laahu-text)]"
+                title="Compartilhar estado atual por link"
+                aria-label="Compartilhar cena"
+              >
+                <Share2 className="h-4 w-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleShowAll}
+                className="rounded-xl bg-[var(--laahu-surface-bg)] p-1.5 text-[var(--laahu-text-secondary)] transition hover:bg-[var(--laahu-surface-hover)] hover:text-[var(--laahu-text)]"
+                title="Resetar camadas, filtros e estruturas ocultas"
+                aria-label="Resetar visualização"
+              >
+                <Eye className="h-4 w-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setResetCameraTrigger((n) => n + 1)}
+                className="rounded-xl bg-[var(--laahu-surface-bg)] p-1.5 text-[var(--laahu-text-secondary)] transition hover:bg-[var(--laahu-surface-hover)] hover:text-[var(--laahu-text)]"
+                title="Centralizar câmera"
+                aria-label="Centralizar câmera"
+              >
+                <RotateCcw className="h-4 w-4" />
+              </button>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".glb,.gltf"
+                className="hidden"
+                onChange={(e) => handleLoadLocalGlb(e.target.files?.[0])}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="hidden rounded-xl bg-[var(--laahu-surface-bg)] p-1.5 text-[var(--laahu-text-secondary)] transition hover:bg-[var(--laahu-surface-hover)] hover:text-[var(--laahu-text)] sm:inline-flex"
+                title="Abrir arquivo .glb local"
+                aria-label="Abrir arquivo GLB local"
+              >
+                <Upload className="h-4 w-4" />
+              </button>
+            </div>
+          </>
         )}
       </header>
 
@@ -1221,6 +1198,8 @@ export function App() {
             }
             isolatedFunctionalGroupId={isolatedGroup?.id ?? null}
             mobileOpen={mobileSidebarOpen}
+            desktopCollapsed={desktopSidebarCollapsed}
+            onToggleDesktopCollapsed={() => setDesktopSidebarCollapsed((c) => !c)}
             onCloseMobile={() => setMobileSidebarOpen(false)}
             onSearchChange={setSearchQuery}
             onSelectTopic={handleSelectTopic}
@@ -1270,67 +1249,93 @@ export function App() {
             onCatalogLoaded={handleCatalogLoaded}
             onStatusChange={setModelStatus}
             redactHoverNames={examActive}
+            theme={theme}
           />
 
-          {/* Menu flutuante compacto "Ferramentas 3D" + pílula opcional da PED ativa no canto superior esquerdo */}
+          {/* Canto superior esquerdo: botão expandir sidebar ("Modo Foco") + pílulas de filtro PED/Grupo */}
           {!examActive && (
             <div className="pointer-events-none absolute left-3 top-3 z-20 flex max-w-md flex-col items-start gap-2">
-            <Tools3DMenu
-              mirrorDissection={mirrorDissection}
-              mirrorHiddenCount={mirrorHiddenCount}
-              peelMode={peelMode}
-              hiddenCount={hiddenIds.length}
-              aponeurosisTranslucent={aponeurosisTranslucent}
-              clippingConfig={clippingConfig}
-              onToggleMirrorDissection={() => setMirrorDissection((m) => !m)}
-              onTogglePeelMode={() => setPeelMode((p) => !p)}
-              onUndoPeel={() => setHiddenIds((prev) => prev.slice(0, -1))}
-              onRestoreAllPeeled={() => setHiddenIds([])}
-              onToggleAponeurosisTranslucent={() => setAponeurosisTranslucent((a) => !a)}
-              onUpdateClippingAxis={handleUpdateClippingAxis}
-              onResetClipping={() => setClippingConfig(DEFAULT_CLIPPING_CONFIG)}
-              onTriggerCameraPreset={handleTriggerCameraPreset}
-            />
+              {desktopSidebarCollapsed && (
+                <button
+                  type="button"
+                  onClick={() => setDesktopSidebarCollapsed(false)}
+                  className="laahu-panel pointer-events-auto hidden items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold text-[var(--laahu-text)] transition hover:bg-[var(--laahu-surface-hover)] md:inline-flex"
+                  title="Expandir barra lateral de busca e PED (atalho: /)"
+                >
+                  <PanelLeftOpen className="h-3.5 w-3.5 text-[var(--laahu-accent)]" />
+                  Catálogo &amp; PED
+                </button>
+              )}
 
-            {activeTopic && (
-              <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-cyan-500/35 bg-slate-900/88 px-3 py-1.5 text-xs shadow-lg backdrop-blur-md">
-                <Layers className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
-                <span className="truncate font-medium text-slate-100">{activeTopic.title}</span>
-                {isolatedIds && (
-                  <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-300">
-                    {isolatedIds.length}
+              {activeTopic && (
+                <div className="laahu-panel pointer-events-auto flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs">
+                  <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--laahu-accent)]" />
+                  <span className="truncate font-medium text-[var(--laahu-text)]">{activeTopic.title}</span>
+                  {isolatedIds && (
+                    <span className="rounded bg-[var(--laahu-accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--laahu-accent)]">
+                      {isolatedIds.length}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTopic(null)}
+                    className="rounded p-0.5 text-[var(--laahu-text-secondary)] hover:bg-[var(--laahu-surface-hover)] hover:text-[var(--laahu-text)]"
+                    title="Sair do filtro da PED"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {isolatedGroup && (
+                <div className="laahu-panel pointer-events-auto flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs">
+                  <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--laahu-accent)]" />
+                  <span className="truncate font-medium text-[var(--laahu-text)]">
+                    {isolatedGroup.label}
                   </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => handleSelectTopic(null)}
-                  className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-                  title="Sair do filtro da PED"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
+                  <span className="rounded bg-[var(--laahu-accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--laahu-accent)]">
+                    {isolatedGroup.count}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleClearIsolatedGroup}
+                    className="rounded p-0.5 text-[var(--laahu-text-secondary)] hover:bg-[var(--laahu-surface-hover)] hover:text-[var(--laahu-text)]"
+                    title="Sair do isolamento do grupo funcional"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
-            {isolatedGroup && (
-              <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-fuchsia-500/35 bg-slate-900/88 px-3 py-1.5 text-xs shadow-lg backdrop-blur-md">
-                <Layers className="h-3.5 w-3.5 shrink-0 text-fuchsia-300" />
-                <span className="truncate font-medium text-slate-100">
-                  {isolatedGroup.label}
-                </span>
-                <span className="rounded bg-fuchsia-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-fuchsia-200">
-                  {isolatedGroup.count}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleClearIsolatedGroup}
-                  className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-                  title="Sair do isolamento do grupo funcional"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
+          {/* Dock flutuante inferior central com ferramentas rápidas 3D e vistas */}
+          {!examActive && (
+            <div
+              className={`pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 ${
+                selectedItems.length > 0 ? "hidden lg:block" : ""
+              }`}
+            >
+              <Tools3DMenu
+                mirrorDissection={mirrorDissection}
+                mirrorHiddenCount={mirrorHiddenCount}
+                peelMode={peelMode}
+                hiddenCount={hiddenIds.length}
+                aponeurosisTranslucent={aponeurosisTranslucent}
+                xrayMuscles={xrayMuscles}
+                showAccessories={showAccessories}
+                clippingConfig={clippingConfig}
+                onToggleMirrorDissection={() => setMirrorDissection((m) => !m)}
+                onTogglePeelMode={() => setPeelMode((p) => !p)}
+                onUndoPeel={() => setHiddenIds((prev) => prev.slice(0, -1))}
+                onRestoreAllPeeled={() => setHiddenIds([])}
+                onToggleAponeurosisTranslucent={() => setAponeurosisTranslucent((a) => !a)}
+                onToggleXrayMuscles={() => setXrayMuscles((x) => !x)}
+                onToggleShowAccessories={() => setShowAccessories((a) => !a)}
+                onUpdateClippingAxis={handleUpdateClippingAxis}
+                onResetClipping={() => setClippingConfig(DEFAULT_CLIPPING_CONFIG)}
+                onTriggerCameraPreset={handleTriggerCameraPreset}
+              />
             </div>
           )}
 
@@ -1372,23 +1377,31 @@ export function App() {
             </div>
           )}
 
-          {/* Overlay de carregamento do GLB Draco com progresso real (% / MB) */}
+          {/* Overlay de carregamento do GLB Draco com brasão oficial da LAAHU e progresso real (% / MB) */}
           {modelStatus.loading && (
-            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs">
-              <div className="w-full max-w-xs rounded-2xl border border-slate-800 bg-slate-900/95 p-5 text-center shadow-2xl">
-                <div className="flex items-center justify-between gap-2 text-xs font-semibold">
-                  <span className="truncate text-cyan-300">{modelStatus.label}</span>
-                  <span className="shrink-0 font-mono text-cyan-400">
+            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[var(--laahu-app-bg)]/75 p-4 backdrop-blur-xs">
+              <div className="laahu-panel flex w-full max-w-xs flex-col items-center rounded-2xl border p-6 text-center">
+                <img
+                  src="/logo-laahu.png"
+                  alt="Brasão LAAHU"
+                  className="laahu-logo-badge mb-3 h-16 w-16"
+                />
+                <p className="laahu-serif text-base font-semibold text-[var(--laahu-text)]">
+                  LAAHU Anatomia 3D
+                </p>
+                <div className="mt-3 flex w-full items-center justify-between gap-2 text-xs font-semibold">
+                  <span className="truncate text-[var(--laahu-accent)]">{modelStatus.label}</span>
+                  <span className="shrink-0 font-mono text-[var(--laahu-gold)]">
                     {modelStatus.progress ?? 0}%
                   </span>
                 </div>
-                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--laahu-surface-bg)]">
                   <div
-                    className="h-full rounded-full bg-cyan-400 transition-all duration-150"
+                    className="h-full rounded-full bg-[var(--laahu-accent)] transition-all duration-150"
                     style={{ width: `${Math.max(4, modelStatus.progress ?? 0)}%` }}
                   />
                 </div>
-                <p className="mt-2 text-[11px] text-slate-400">
+                <p className="mt-2 text-[11px] text-[var(--laahu-text-secondary)]">
                   Descompactando malhas Draco (6 sistemas)...
                 </p>
               </div>
