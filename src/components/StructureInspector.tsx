@@ -42,6 +42,9 @@ interface StructureInspectorProps {
   focusMode: SelectionFocusMode;
   seeThroughSelected: boolean;
   multiSelectMode: boolean;
+  hideName?: boolean;
+  hiddenField?: "origin" | "insertion" | "innervation" | "action" | null;
+  lockSelectionControls?: boolean;
   onSelectTab: (id: string) => void;
   onRemoveItem: (id: string) => void;
   onClearAll: () => void;
@@ -56,14 +59,16 @@ interface StructureInspectorProps {
 function NeurovascularRichText({
   text,
   system,
-  onTargetClick
+  onTargetClick,
+  interactive = true
 }: {
   text: string;
   system: NeurovascularSystem;
   onTargetClick: (targetId: string) => void;
+  interactive?: boolean;
 }) {
   const segments = segmentNeurovascularText(text, system);
-  if (segments.length === 1 && !segments[0].targetId) {
+  if (!interactive || (segments.length === 1 && !segments[0].targetId)) {
     return <>{text}</>;
   }
 
@@ -99,6 +104,9 @@ export function StructureInspector({
   focusMode,
   seeThroughSelected,
   multiSelectMode,
+  hideName = false,
+  hiddenField = null,
+  lockSelectionControls = false,
   onSelectTab,
   onRemoveItem,
   onClearAll,
@@ -140,26 +148,30 @@ export function StructureInspector({
           <div className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.8)]" />
             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-              {selectedItems.length === 1
+              {hideName
+                ? "Estrutura em avaliação"
+                : selectedItems.length === 1
                 ? "Inspeção Anatômica"
                 : `${selectedItems.length} Estruturas Selecionadas`}
             </span>
           </div>
 
           <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={onToggleMultiSelectMode}
-              title="Modo multi-seleção (ou segure Shift/Ctrl ao clicar no 3D)"
-              className={`flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold transition ${
-                multiSelectMode
-                  ? "bg-cyan-500/25 text-cyan-200 ring-1 ring-cyan-400/50"
-                  : "bg-slate-800/80 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
-              }`}
-            >
-              <Plus className="h-3 w-3" />
-              Multi
-            </button>
+            {!lockSelectionControls && (
+              <button
+                type="button"
+                onClick={onToggleMultiSelectMode}
+                title="Modo multi-seleção (ou segure Shift/Ctrl ao clicar no 3D)"
+                className={`flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold transition ${
+                  multiSelectMode
+                    ? "bg-cyan-500/25 text-cyan-200 ring-1 ring-cyan-400/50"
+                    : "bg-slate-800/80 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                }`}
+              >
+                <Plus className="h-3 w-3" />
+                Multi
+              </button>
+            )}
 
             <button
               type="button"
@@ -174,17 +186,19 @@ export function StructureInspector({
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setMinimized(false);
-                onClearAll();
-              }}
-              title="Limpar seleção e fechar (Esc)"
-              className="rounded-md p-1 text-slate-400 transition hover:bg-rose-500/20 hover:text-rose-200"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            {!lockSelectionControls && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMinimized(false);
+                  onClearAll();
+                }}
+                title="Limpar seleção e fechar (Esc)"
+                className="rounded-md p-1 text-slate-400 transition hover:bg-rose-500/20 hover:text-rose-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -192,8 +206,12 @@ export function StructureInspector({
         {minimized ? (
           <div className="flex items-center justify-between px-3.5 py-2.5">
             <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-white">{displayNamePt}</p>
-              <p className="text-[10px] text-slate-400">{laterality.badgePt}</p>
+              <p className="truncate text-xs font-semibold text-white">
+                {hideName ? "Estrutura em avaliação" : displayNamePt}
+              </p>
+              <p className="text-[10px] text-slate-400">
+                {hideName ? "Nome oculto durante a prova" : laterality.badgePt}
+              </p>
             </div>
             <button
               type="button"
@@ -206,7 +224,7 @@ export function StructureInspector({
         ) : (
           <>
             {/* Chips de seleção múltipla (quando 2+ estruturas estão selecionadas) */}
-            {selectedItems.length > 1 && (
+            {!lockSelectionControls && selectedItems.length > 1 && (
               <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-slate-800/80 bg-slate-950/30 px-3.5 py-2.5 max-h-28 overflow-y-auto">
                 {selectedItems.map((item) => {
                   const itemLookup = lookupMuscleAnatomy(item.name, item.anatomical_name);
@@ -318,16 +336,29 @@ export function StructureInspector({
                   )}
                 </div>
 
-                <h3 className="mt-2 text-[17px] font-bold leading-snug text-white">
-                  {displayNamePt}
-                </h3>
+                {hideName ? (
+                  <>
+                    <h3 className="mt-2 text-[17px] font-bold leading-snug text-white">
+                      Estrutura em avaliação
+                    </h3>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+                      Nome, termo em latim e identificador ocultos durante a questão.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="mt-2 text-[17px] font-bold leading-snug text-white">
+                      {displayNamePt}
+                    </h3>
 
-                <p className="mt-0.5 text-xs italic text-slate-400">
-                  {displayLatin ? `${displayLatin} · ` : ""}
-                  <span className="not-italic font-mono text-[10.5px] text-slate-500">
-                    {activeItem.name}
-                  </span>
-                </p>
+                    <p className="mt-0.5 text-xs italic text-slate-400">
+                      {displayLatin ? `${displayLatin} · ` : ""}
+                      <span className="not-italic font-mono text-[10.5px] text-slate-500">
+                        {activeItem.name}
+                      </span>
+                    </p>
+                  </>
+                )}
               </div>
 
               {entry ? (
@@ -340,32 +371,66 @@ export function StructureInspector({
                     </span>
                   </div>
 
-                  <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
-                    <dt className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
-                      Origem
-                    </dt>
-                    <dd className="mt-0.5 leading-relaxed text-slate-100">{entry.origin}</dd>
-                  </div>
+                  {hiddenField === "origin" ? (
+                    <div className="rounded-lg border border-dashed border-fuchsia-500/40 bg-fuchsia-500/[0.06] p-2.5">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                        Origem
+                      </dt>
+                      <dd className="mt-0.5 text-[11px] italic leading-relaxed text-slate-400">
+                        Oculto durante a questão — responda para revelar.
+                      </dd>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                        Origem
+                      </dt>
+                      <dd className="mt-0.5 leading-relaxed text-slate-100">{entry.origin}</dd>
+                    </div>
+                  )}
 
-                  <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
-                    <dt className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
-                      Inserção
-                    </dt>
-                    <dd className="mt-0.5 leading-relaxed text-slate-100">{entry.insertion}</dd>
-                  </div>
+                  {hiddenField === "insertion" ? (
+                    <div className="rounded-lg border border-dashed border-fuchsia-500/40 bg-fuchsia-500/[0.06] p-2.5">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                        Inserção
+                      </dt>
+                      <dd className="mt-0.5 text-[11px] italic leading-relaxed text-slate-400">
+                        Oculto durante a questão — responda para revelar.
+                      </dd>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                        Inserção
+                      </dt>
+                      <dd className="mt-0.5 leading-relaxed text-slate-100">{entry.insertion}</dd>
+                    </div>
+                  )}
 
-                  <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
-                    <dt className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                      Inervação
-                    </dt>
-                    <dd className="mt-0.5 leading-relaxed text-slate-100">
-                      <NeurovascularRichText
-                        text={entry.innervation}
-                        system="Nervous"
-                        onTargetClick={onHighlightNeurovascular}
-                      />
-                    </dd>
-                  </div>
+                  {hiddenField === "innervation" ? (
+                    <div className="rounded-lg border border-dashed border-fuchsia-500/40 bg-fuchsia-500/[0.06] p-2.5">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                        Inervação
+                      </dt>
+                      <dd className="mt-0.5 text-[11px] italic leading-relaxed text-slate-400">
+                        Oculto durante a questão — responda para revelar.
+                      </dd>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                        Inervação
+                      </dt>
+                      <dd className="mt-0.5 leading-relaxed text-slate-100">
+                        <NeurovascularRichText
+                          text={entry.innervation}
+                          system="Nervous"
+                          onTargetClick={onHighlightNeurovascular}
+                          interactive={!lockSelectionControls}
+                        />
+                      </dd>
+                    </div>
+                  )}
 
                   <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
                     <dt className="text-[10px] font-bold uppercase tracking-wider text-rose-300">
@@ -376,17 +441,29 @@ export function StructureInspector({
                         text={entry.vascularization}
                         system="Vascular"
                         onTargetClick={onHighlightNeurovascular}
+                        interactive={!lockSelectionControls}
                       />
                     </dd>
                   </div>
 
-                  {entry.action && (
-                    <div className="px-1 pt-0.5">
-                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {hiddenField === "action" ? (
+                    <div className="rounded-lg border border-dashed border-fuchsia-500/40 bg-fuchsia-500/[0.06] p-2.5">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-rose-300">
                         Ação Principal
                       </dt>
-                      <dd className="mt-0.5 leading-relaxed text-slate-300">{entry.action}</dd>
+                      <dd className="mt-0.5 text-[11px] italic leading-relaxed text-slate-400">
+                        Oculto durante a questão — responda para revelar.
+                      </dd>
                     </div>
+                  ) : (
+                    entry.action && (
+                      <div className="px-1 pt-0.5">
+                        <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Ação Principal
+                        </dt>
+                        <dd className="mt-0.5 leading-relaxed text-slate-300">{entry.action}</dd>
+                      </div>
+                    )
                   )}
                 </dl>
               ) : (
@@ -409,7 +486,8 @@ export function StructureInspector({
             </div>
 
             {/* Rodapé compacto de ações rápidas */}
-            <div className="grid shrink-0 grid-cols-3 gap-1.5 border-t border-slate-800/90 bg-slate-950/55 px-3.5 py-2.5">
+            {!lockSelectionControls && (
+              <div className="grid shrink-0 grid-cols-3 gap-1.5 border-t border-slate-800/90 bg-slate-950/55 px-3.5 py-2.5">
               <button
                 type="button"
                 onClick={onFocusCamera}
@@ -451,7 +529,8 @@ export function StructureInspector({
                 <EyeOff className="h-3.5 w-3.5" />
                 Ocultar
               </button>
-            </div>
+              </div>
+            )}
           </>
         )}
       </aside>

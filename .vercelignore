@@ -1,0 +1,22 @@
+# Dependencies and build output (Vercel builds from source)
+node_modules
+dist
+dist-ssr
+*.tsbuildinfo
+
+# Local config, secrets and Vercel metadata
+.vercel
+.env
+.env.*
+*.local
+
+# Logs
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+
+# Blender source files
+*.blend
+*.blend1

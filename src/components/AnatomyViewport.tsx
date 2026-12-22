@@ -53,6 +53,8 @@ interface AnatomyViewportProps {
   onPeelMesh: (meta: AnatomyNodeMeta) => void;
   onCatalogLoaded: (items: AnatomyNodeMeta[]) => void;
   onStatusChange: (status: ModelStatus) => void;
+  /** Oculta o rótulo flutuante de hover (usado no Modo Prova para não revelar nomes). */
+  redactHoverNames?: boolean;
 }
 
 const VALID_SYSTEMS = new Set<AnatomySystem>([
@@ -829,7 +831,8 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
       onSelectMesh,
       onPeelMesh,
       onCatalogLoaded,
-      onStatusChange
+      onStatusChange,
+      redactHoverNames = false
     }: AnatomyViewportProps,
     ref
   ) {
@@ -906,6 +909,8 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
   xrayMusclesRef.current = xrayMuscles;
   const peelModeRef = useRef(peelMode);
   peelModeRef.current = peelMode;
+  const redactHoverNamesRef = useRef(redactHoverNames);
+  redactHoverNamesRef.current = redactHoverNames;
   const aponeurosisTranslucentRef = useRef(aponeurosisTranslucent);
   aponeurosisTranslucentRef.current = aponeurosisTranslucent;
 
@@ -1206,6 +1211,14 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
 
     const handlePointerMove = (e: PointerEvent) => {
       if (e.pointerType !== "mouse" || isPointerDown) return;
+      if (redactHoverNamesRef.current) {
+        if (hoverIdRef.current !== null) {
+          hoverIdRef.current = null;
+          setHoverName(null);
+        }
+        canvas.style.cursor = "grab";
+        return;
+      }
       const rect = canvas.getBoundingClientRect();
       if (hoverBadgeRef.current) {
         hoverBadgeRef.current.style.transform = `translate(${e.clientX - rect.left + 14}px, ${e.clientY - rect.top + 16}px)`;
@@ -1892,8 +1905,8 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
     if (!canvas) return;
     hoverIdRef.current = null;
     setHoverName(null);
-    canvas.style.cursor = peelMode ? "crosshair" : "grab";
-  }, [peelMode]);
+    canvas.style.cursor = peelMode && !redactHoverNames ? "crosshair" : "grab";
+  }, [peelMode, redactHoverNames]);
 
   return (
     <div className="relative h-full w-full select-none">
@@ -1905,9 +1918,9 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
           peelMode
             ? "border-rose-500/60 bg-rose-950/92 text-rose-100"
             : "border-slate-700/80 bg-slate-900/95 text-slate-100"
-        } ${hoverName ? "opacity-100" : "opacity-0"}`}
+        } ${hoverName && !redactHoverNames ? "opacity-100" : "opacity-0"}`}
       >
-        {hoverName}
+        {redactHoverNames ? null : hoverName}
       </div>
     </div>
   );

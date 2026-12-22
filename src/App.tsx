@@ -4,10 +4,12 @@ import {
   Bone,
   Brain,
   Check,
+  ClipboardCheck,
   Dumbbell,
   Eye,
   HeartPulse,
   Layers,
+  LogOut,
   Menu,
   RotateCcw,
   Scan,
@@ -26,6 +28,8 @@ import { PedSidebar } from "./components/PedSidebar";
 import { StructureInspector } from "./components/StructureInspector";
 import { ClinicalCaseModal } from "./components/ClinicalCaseModal";
 import { Tools3DMenu } from "./components/Tools3DMenu";
+import { PracticalExamPanel } from "./modules/practicalExam/PracticalExamPanel";
+import { usePracticalExam } from "./modules/practicalExam/usePracticalExam";
 import { PED_CURRICULUM } from "./data/pedCurriculum";
 import {
   getSystemsForIds,
@@ -74,6 +78,27 @@ interface IsolatedGroupState {
   id: string;
   label: string;
   count: number;
+}
+
+interface NormalModeSnapshot {
+  selectedIds: string[];
+  activeSelectedId: string | null;
+  selectionFocusMode: SelectionFocusMode;
+  seeThroughSelected: boolean;
+  multiSelectMode: boolean;
+  visibleSystems: Record<AnatomySystem, boolean>;
+  showAccessories: boolean;
+  xrayMuscles: boolean;
+  mirrorDissection: boolean;
+  peelMode: boolean;
+  aponeurosisTranslucent: boolean;
+  clippingConfig: ClippingConfig;
+  isolatedIds: string[] | null;
+  hiddenIds: string[];
+  casePrefixes: string[];
+  activeHighlight: ActiveHighlightState | null;
+  isolatedGroup: IsolatedGroupState | null;
+  activeTopic: PedTopic | null;
 }
 
 interface ToastState {
@@ -167,6 +192,7 @@ export function App() {
   const [focusSelectedTrigger, setFocusSelectedTrigger] = useState(0);
   const [resetCameraTrigger, setResetCameraTrigger] = useState(0);
   const [caseModalOpen, setCaseModalOpen] = useState(false);
+  const [examActive, setExamActive] = useState(false);
   const [modelStatus, setModelStatus] = useState<ModelStatus>({
     mode: "glb",
     label: "Inicializando...",
@@ -176,12 +202,15 @@ export function App() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const toastSeqRef = useRef(0);
+  const normalSnapshotRef = useRef<NormalModeSnapshot | null>(null);
 
   const catalogById = useMemo(() => {
     const map = new Map<string, AnatomyNodeMeta>();
     catalog.forEach((item) => map.set(item.id, item));
     return map;
   }, [catalog]);
+
+  const exam = usePracticalExam(catalog, examActive);
 
   const selectedItems = useMemo(() => {
     return selectedIds
@@ -205,6 +234,37 @@ export function App() {
     }, 2800);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  // Modo Prova Prática: fixa a estrutura sorteada no viewport, garante o sistema visível e foca a câmera.
+  useEffect(() => {
+    if (!examActive) return;
+    const request = exam.pinRequest;
+    if (!request) return;
+    const meta = catalogById.get(request.targetId);
+    if (!meta) return;
+
+    setSelectedIds([meta.id]);
+    setActiveSelectedId(meta.id);
+    setVisibleSystems((prev) =>
+      prev[meta.system] ? prev : { ...prev, [meta.system]: true }
+    );
+    setHiddenIds((prev) =>
+      prev.includes(meta.id) ? prev.filter((id) => id !== meta.id) : prev
+    );
+    setFocusSelectedTrigger((n) => n + 1);
+  }, [examActive, exam.pinRequest, catalogById]);
+
+  // Modo Prova Prática: limpa a seleção na configuração e no resumo sem erros.
+  useEffect(() => {
+    if (!examActive) return;
+    if (
+      exam.phase === "config" ||
+      (exam.phase === "summary" && exam.mistakes.length === 0)
+    ) {
+      setSelectedIds([]);
+      setActiveSelectedId(null);
+    }
+  }, [examActive, exam.phase, exam.mistakes.length]);
 
   // Descarta IDs restaurados da URL que não existam no catálogo carregado
   useEffect(() => {
@@ -382,7 +442,7 @@ export function App() {
           target.isContentEditable ||
           Boolean(target.closest("input, textarea, select, [contenteditable='true']")));
 
-      if (e.key === "Escape" && selectedIds.length > 0) {
+      if (!examActive && e.key === "Escape" && selectedIds.length > 0) {
         setSelectedIds([]);
         setActiveSelectedId(null);
         return;
@@ -391,7 +451,7 @@ export function App() {
       if (inEditable) return;
 
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
-        if (hiddenIds.length > 0) {
+        if (!examActive && hiddenIds.length > 0) {
           e.preventDefault();
           setHiddenIds((prev) => prev.slice(0, -1));
         }
@@ -412,7 +472,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [caseModalOpen, selectedIds.length, hiddenIds.length]);
+  }, [caseModalOpen, selectedIds.length, hiddenIds.length, examActive]);
 
   const handleLoadLocalGlb = (file: File | undefined) => {
     if (!file) return;
@@ -593,6 +653,85 @@ export function App() {
     }
   };
 
+  const handleEnterExam = () => {
+    if (examActive) return;
+
+    normalSnapshotRef.current = {
+      selectedIds: [...selectedIds],
+      activeSelectedId,
+      selectionFocusMode,
+      seeThroughSelected,
+      multiSelectMode,
+      visibleSystems: { ...visibleSystems },
+      showAccessories,
+      xrayMuscles,
+      mirrorDissection,
+      peelMode,
+      aponeurosisTranslucent,
+      clippingConfig: {
+        sagittal: { ...clippingConfig.sagittal },
+        coronal: { ...clippingConfig.coronal },
+        axial: { ...clippingConfig.axial }
+      },
+      isolatedIds: isolatedIds ? [...isolatedIds] : null,
+      hiddenIds: [...hiddenIds],
+      casePrefixes: [...casePrefixes],
+      activeHighlight: activeHighlight
+        ? { ...activeHighlight, ids: [...activeHighlight.ids] }
+        : null,
+      isolatedGroup: isolatedGroup ? { ...isolatedGroup } : null,
+      activeTopic
+    };
+
+    setExamActive(true);
+    setMobileSidebarOpen(typeof window !== "undefined" && window.innerWidth < 768);
+    setSelectedIds([]);
+    setActiveSelectedId(null);
+    setSelectionFocusMode("translucent");
+    setSeeThroughSelected(false);
+    setMultiSelectMode(false);
+    setShowAccessories(false);
+    setXrayMuscles(false);
+    setMirrorDissection(false);
+    setPeelMode(false);
+    setAponeurosisTranslucent(false);
+    setClippingConfig(DEFAULT_CLIPPING_CONFIG);
+    setIsolatedIds(null);
+    setHiddenIds([]);
+    setCasePrefixes([]);
+    setActiveHighlight(null);
+    setIsolatedGroup(null);
+    setActiveTopic(null);
+  };
+
+  const handleExitExam = () => {
+    const snapshot = normalSnapshotRef.current;
+    normalSnapshotRef.current = null;
+
+    setExamActive(false);
+    setMobileSidebarOpen(false);
+    if (!snapshot) return;
+
+    setSelectedIds(snapshot.selectedIds);
+    setActiveSelectedId(snapshot.activeSelectedId);
+    setSelectionFocusMode(snapshot.selectionFocusMode);
+    setSeeThroughSelected(snapshot.seeThroughSelected);
+    setMultiSelectMode(snapshot.multiSelectMode);
+    setVisibleSystems(snapshot.visibleSystems);
+    setShowAccessories(snapshot.showAccessories);
+    setXrayMuscles(snapshot.xrayMuscles);
+    setMirrorDissection(snapshot.mirrorDissection);
+    setPeelMode(snapshot.peelMode);
+    setAponeurosisTranslucent(snapshot.aponeurosisTranslucent);
+    setClippingConfig(snapshot.clippingConfig);
+    setIsolatedIds(snapshot.isolatedIds);
+    setHiddenIds(snapshot.hiddenIds);
+    setCasePrefixes(snapshot.casePrefixes);
+    setActiveHighlight(snapshot.activeHighlight);
+    setIsolatedGroup(snapshot.isolatedGroup);
+    setActiveTopic(snapshot.activeTopic);
+  };
+
   const toggleSystem = (sys: AnatomySystem) => {
     setVisibleSystems((s) => ({ ...s, [sys]: !s[sys] }));
   };
@@ -614,7 +753,7 @@ export function App() {
             type="button"
             onClick={() => setMobileSidebarOpen(true)}
             className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700 md:hidden"
-            aria-label="Abrir menu da PED"
+            aria-label={examActive ? "Abrir painel da Prova Prática" : "Abrir menu da PED"}
           >
             <Menu className="h-4 w-4" />
           </button>
@@ -624,15 +763,51 @@ export function App() {
           <div>
             <h1 className="text-sm font-bold tracking-tight text-white">LAAHU Anatomia 3D</h1>
             <p className="text-[11px] text-slate-400">
-              {modelStatus.label} {catalog.length > 0 ? `· ${catalog.length} estruturas` : ""}
+              {examActive
+                ? "Modo Prova Prática · Alfinete"
+                : `${modelStatus.label} ${catalog.length > 0 ? `· ${catalog.length} estruturas` : ""}`}
             </p>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => toggleSystem("Skeletal")}
+        {examActive ? (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <div className="hidden items-center gap-2 rounded-lg border border-fuchsia-500/35 bg-fuchsia-500/10 px-2.5 py-1.5 text-xs sm:flex">
+              <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-fuchsia-300" />
+              <span className="font-semibold text-fuchsia-100">Prova Prática</span>
+              <span className="hidden text-[11px] text-slate-300 sm:inline">
+                {exam.phase === "config"
+                  ? "Configuração"
+                  : exam.phase === "running"
+                  ? `Questão ${exam.currentIndex + 1}/${exam.totalCount}`
+                  : "Resumo"}
+              </span>
+              {exam.phase === "running" && (
+                <span className="rounded-md bg-slate-950/60 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-fuchsia-200 ring-1 ring-fuchsia-400/25">
+                  {exam.correctCount}✓ · {exam.wrongCount}✗
+                </span>
+              )}
+              {exam.phase === "summary" && (
+                <span className="rounded-md bg-slate-950/60 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-fuchsia-200 ring-1 ring-fuchsia-400/25">
+                  {exam.correctCount}/{exam.totalCount}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={handleExitExam}
+              className="flex items-center gap-1.5 rounded-lg bg-rose-500/20 px-2.5 py-1.5 text-xs font-semibold text-rose-200 ring-1 ring-rose-400/40 transition hover:bg-rose-500/30"
+              title="Sair do Modo Prova Prática e restaurar o modo normal"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sair da prova
+            </button>
+          </div>
+        ) : (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => toggleSystem("Skeletal")}
             className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
               visibleSystems.Skeletal
                 ? "bg-amber-100/15 text-amber-200 ring-1 ring-amber-200/40"
@@ -784,42 +959,62 @@ export function App() {
 
           <button
             type="button"
+            onClick={handleEnterExam}
+            className="flex items-center gap-1.5 rounded-lg bg-fuchsia-500/20 px-2.5 py-1.5 text-xs font-semibold text-fuchsia-200 ring-1 ring-fuchsia-400/40 transition hover:bg-fuchsia-500/30"
+            title="Abrir o Modo Prova Prática (Alfinete)"
+          >
+            <ClipboardCheck className="h-3.5 w-3.5" />
+            Prova Prática
+          </button>
+
+          <button
+            type="button"
             onClick={() => setCaseModalOpen(true)}
             className="flex items-center gap-1.5 rounded-lg bg-cyan-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
           >
             <Sparkles className="h-3.5 w-3.5" />
             Casos IA
           </button>
-        </div>
+          </div>
+        )}
       </header>
 
       {/* Corpo Principal */}
       <div className="relative flex flex-1 overflow-hidden">
-        <PedSidebar
-          modules={PED_CURRICULUM}
-          catalog={catalog}
-          activeTopic={activeTopic}
-          activeTopicItems={activeTopicItems}
-          selectedIds={selectedIds}
-          activeSelectedId={activeSelectedId}
-          searchQuery={searchQuery}
-          activeFunctionalGroupId={
-            activeHighlight?.kind === "functional-group" ? activeHighlight.id : null
-          }
-          isolatedFunctionalGroupId={isolatedGroup?.id ?? null}
-          mobileOpen={mobileSidebarOpen}
-          onCloseMobile={() => setMobileSidebarOpen(false)}
-          onSearchChange={setSearchQuery}
-          onSelectTopic={handleSelectTopic}
-          onHighlightFunctionalGroup={handleHighlightFunctionalGroup}
-          onIsolateFunctionalGroup={handleIsolateFunctionalGroup}
-          onSelectStructure={(meta, additive) => {
-            handleSelectStructure(meta, additive || multiSelectMode);
-            setCasePrefixes([]);
-            setFocusSelectedTrigger((n) => n + 1);
-            setMobileSidebarOpen(false);
-          }}
-        />
+        {examActive ? (
+          <PracticalExamPanel
+            controller={exam}
+            mobileOpen={mobileSidebarOpen}
+            onCloseMobile={() => setMobileSidebarOpen(false)}
+            onExitExam={handleExitExam}
+          />
+        ) : (
+          <PedSidebar
+            modules={PED_CURRICULUM}
+            catalog={catalog}
+            activeTopic={activeTopic}
+            activeTopicItems={activeTopicItems}
+            selectedIds={selectedIds}
+            activeSelectedId={activeSelectedId}
+            searchQuery={searchQuery}
+            activeFunctionalGroupId={
+              activeHighlight?.kind === "functional-group" ? activeHighlight.id : null
+            }
+            isolatedFunctionalGroupId={isolatedGroup?.id ?? null}
+            mobileOpen={mobileSidebarOpen}
+            onCloseMobile={() => setMobileSidebarOpen(false)}
+            onSearchChange={setSearchQuery}
+            onSelectTopic={handleSelectTopic}
+            onHighlightFunctionalGroup={handleHighlightFunctionalGroup}
+            onIsolateFunctionalGroup={handleIsolateFunctionalGroup}
+            onSelectStructure={(meta, additive) => {
+              handleSelectStructure(meta, additive || multiSelectMode);
+              setCasePrefixes([]);
+              setFocusSelectedTrigger((n) => n + 1);
+              setMobileSidebarOpen(false);
+            }}
+          />
+        )}
 
         <main className="relative flex-1 overflow-hidden">
           <AnatomyViewport
@@ -845,14 +1040,22 @@ export function App() {
             cameraRestoreRequest={cameraRestoreRequest}
             focusSelectedTrigger={focusSelectedTrigger}
             resetCameraTrigger={resetCameraTrigger}
-            onSelectMesh={handleSelectStructure}
-            onPeelMesh={handlePeelMesh}
+            onSelectMesh={(meta, additive) => {
+              if (examActive) return;
+              handleSelectStructure(meta, additive);
+            }}
+            onPeelMesh={(meta) => {
+              if (examActive) return;
+              handlePeelMesh(meta);
+            }}
             onCatalogLoaded={setCatalog}
             onStatusChange={setModelStatus}
+            redactHoverNames={examActive}
           />
 
           {/* Menu flutuante compacto "Ferramentas 3D" + pílula opcional da PED ativa no canto superior esquerdo */}
-          <div className="pointer-events-none absolute left-3 top-3 z-20 flex max-w-md flex-col items-start gap-2">
+          {!examActive && (
+            <div className="pointer-events-none absolute left-3 top-3 z-20 flex max-w-md flex-col items-start gap-2">
             <Tools3DMenu
               mirrorDissection={mirrorDissection}
               mirrorHiddenCount={mirrorHiddenCount}
@@ -909,10 +1112,11 @@ export function App() {
                 </button>
               </div>
             )}
-          </div>
+            </div>
+          )}
 
           {/* Aviso discreto do destaque ativo (neurovascular ou grupo funcional) */}
-          {activeHighlight && (
+          {activeHighlight && !examActive && (
             <div
               role="status"
               title={activeHighlight.breakdown}
@@ -964,6 +1168,16 @@ export function App() {
             focusMode={selectionFocusMode}
             seeThroughSelected={seeThroughSelected}
             multiSelectMode={multiSelectMode}
+            hideName={examActive && exam.redacted}
+            hiddenField={
+              examActive &&
+              exam.redacted &&
+              exam.currentQuestion &&
+              exam.currentQuestion.mode === "advanced"
+                ? exam.currentQuestion.field
+                : null
+            }
+            lockSelectionControls={examActive}
             onSelectTab={setActiveSelectedId}
             onRemoveItem={handleRemoveSelectedItem}
             onClearAll={handleClearSelection}
