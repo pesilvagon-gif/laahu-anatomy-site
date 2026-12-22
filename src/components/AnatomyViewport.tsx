@@ -509,7 +509,13 @@ function inferSystem(name: string, ud: Record<string, unknown>): AnatomySystem {
   if (/artery|vein|aorta|cava|venous|heart|atrium|ventricle-of-heart|valve/i.test(name)) return "Vascular";
   if (/nerve|brain|cortex|cerebell|spinal-cord|ganglion|nucleus|tract|meninges/i.test(name)) return "Nervous";
   if (/lymph|spleen|thymus|tonsil/i.test(name)) return "Lymphoid";
-  if (/lung|bronch|stomach|liver|intestin|colon|kidney|bladder|pancrea|thyroid|oesophag/i.test(name)) return "Visceral";
+  if (
+    /lung|bronch|stomach|liver|intestin|jejun|ileum|colon|kidney|bladder|pancrea|thyroid|oesophag|uterus|cervix|vagina|ovary|uterine-tube|clitoris|labium|vestibul|breast|mammary|lactifer|nipple|areola|urethra/i.test(
+      name
+    )
+  ) {
+    return "Visceral";
+  }
   if (
     /Skull|Orbit|Zygomatic|Maxilla|Mandible|Cervical|Thoracic|Lumbar|Sacrum|Coccyx|Sternum|Rib|Clavicle|Scapula|Humerus|Radius|Ulna|Carpal|Metacarpal|Phalanx|Ilium|Ischium|Pubis|Femur|Patella|Tibia|Fibula|Tarsal|Metatarsal|bone|vertebra|cartilage|tooth/i.test(
       name
@@ -526,9 +532,9 @@ function inferRegion(name: string, ud: Record<string, unknown>): AnatomyRegion {
   }
   if (/Skull|Orbit|Zygomatic|Maxilla|Mandible|Masseter|Sternocleidomastoid|Orbicularis|head|neck|cranial/i.test(name)) return "HeadNeck";
   if (/Cervical|Thoracic|Lumbar|Sacrum|Coccyx|vertebra|spinal/i.test(name)) return "Spine";
-  if (/Sternum|Rib|Clavicle|thorax|intercostal|pleura|lung/i.test(name)) return "Thorax";
-  if (/abdomin|stomach|liver|pancrea|kidney|colon/i.test(name)) return "Abdomen";
-  if (/Ilium|Ischium|Pubis|pelvi|bladder/i.test(name)) return "Pelvis";
+  if (/Sternum|Rib|Clavicle|thorax|intercostal|pleura|lung|breast|mammary|lactifer|nipple|areola/i.test(name)) return "Thorax";
+  if (/abdomin|stomach|liver|pancrea|kidney|colon|jejun|ileum|duoden/i.test(name)) return "Abdomen";
+  if (/Ilium|Ischium|Pubis|pelvi|bladder|uterus|cervix|vagina|ovary|uterine|clitoris|labium|vestibul|urethra|prostate|testis/i.test(name)) return "Pelvis";
   if (/Pectoralis|Latissimus|Rhomboid|Trapezius|Erector|RectusAbdominis|Oblique|Transversus|Diaphragm/i.test(name)) return "Torso";
   if (/Scapula|Humerus|Radius|Ulna|Carpal|Metacarpal|Phalanx|Deltoid|BicepsBrachii|Triceps|Brachialis|Flexor|Extensor|Thenar|Hypothenar|hand|pollicis/i.test(name)) return "UpperLimb";
   if (/Femur|Patella|Tibia|Fibula|Tarsal|Metatarsal|Foot|Gluteus|Tensor|RectusFemoris|Vastus|BicepsFemoris|Adductor|Sartorius|Gracilis|Gastrocnemius|Soleus|Tibialis|Fibularis|hallucis/i.test(name)) return "LowerLimb";
@@ -1630,11 +1636,12 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
     loader.load(
       modelUrl,
       (gltf) => {
-        registerLoadedGroup(
-          gltf.scene,
-          "glb",
-          modelUrl.startsWith("blob:") ? "Modelo GLB local" : "Atlas Completo Z-Anatomy"
-        );
+        const modelLabel = modelUrl.startsWith("blob:")
+          ? "Modelo GLB local"
+          : modelUrl.includes("female")
+          ? "Atlas Z-Anatomy · Feminino"
+          : "Atlas Z-Anatomy · Masculino";
+        registerLoadedGroup(gltf.scene, "glb", modelLabel);
       },
       (evt) => {
         if (cancelled || evt.total <= 0) return;
@@ -1653,7 +1660,7 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
         console.error("Erro ao carregar GLB:", err);
         onStatusChange({
           mode: "demo",
-          label: "Erro ao carregar human_anatomy.glb",
+          label: `Erro ao carregar ${modelUrl.split("/").pop() || "modelo 3D"}`,
           loading: false,
           error: true
         });

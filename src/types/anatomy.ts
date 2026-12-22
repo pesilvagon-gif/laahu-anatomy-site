@@ -1,3 +1,5 @@
+export type AnatomySex = "male" | "female";
+
 export type AnatomySystem =
   | "Skeletal"
   | "Muscular"

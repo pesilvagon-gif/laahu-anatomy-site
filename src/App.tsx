@@ -46,6 +46,7 @@ import {
 import {
   DEFAULT_CLIPPING_CONFIG,
   type AnatomyNodeMeta,
+  type AnatomySex,
   type AnatomySystem,
   type CameraViewPreset,
   type ClippingAxisKey,
@@ -53,6 +54,11 @@ import {
   type PedTopic,
   type SelectionFocusMode
 } from "./types/anatomy";
+
+const MODEL_URL_BY_SEX: Record<AnatomySex, string> = {
+  male: "/models/human_anatomy.glb",
+  female: "/models/human_anatomy_female.glb"
+};
 
 const DEFAULT_VISIBLE_SYSTEMS: Record<AnatomySystem, boolean> = {
   Skeletal: true,
@@ -139,7 +145,10 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 export function App() {
   const [initialShare] = useState(() => parseShareHash(window.location.hash));
   const viewportRef = useRef<AnatomyViewportHandle | null>(null);
-  const [modelUrl, setModelUrl] = useState("/models/human_anatomy.glb");
+  const [modelSex, setModelSex] = useState<AnatomySex>(() => initialShare?.sex ?? "male");
+  const [modelUrl, setModelUrl] = useState(
+    () => MODEL_URL_BY_SEX[initialShare?.sex ?? "male"]
+  );
   const [catalog, setCatalog] = useState<AnatomyNodeMeta[]>([]);
 
   // Suporte a seleção simples e múltipla de estruturas
@@ -398,6 +407,7 @@ export function App() {
   const handleShare = async () => {
     const camera = viewportRef.current?.getCameraState() ?? null;
     const hash = serializeShareHash({
+      sex: modelSex,
       camera,
       visibleSystems,
       hiddenIds,
@@ -473,6 +483,24 @@ export function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [caseModalOpen, selectedIds.length, hiddenIds.length, examActive]);
+
+  const handleSwitchSex = (nextSex: AnatomySex) => {
+    if (nextSex === modelSex && modelUrl === MODEL_URL_BY_SEX[nextSex]) return;
+    setModelSex(nextSex);
+    setSelectedIds([]);
+    setActiveSelectedId(null);
+    setIsolatedIds(null);
+    setHiddenIds([]);
+    setActiveHighlight(null);
+    setIsolatedGroup(null);
+    setActiveTopic(null);
+    setCasePrefixes([]);
+    setMirrorDissection(false);
+    setPeelMode(false);
+    setAponeurosisTranslucent(false);
+    setClippingConfig(DEFAULT_CLIPPING_CONFIG);
+    setModelUrl(MODEL_URL_BY_SEX[nextSex]);
+  };
 
   const handleLoadLocalGlb = (file: File | undefined) => {
     if (!file) return;
@@ -805,6 +833,39 @@ export function App() {
           </div>
         ) : (
           <div className="flex shrink-0 items-center gap-1.5">
+            <div
+              className="flex items-center rounded-lg border border-slate-700/80 bg-slate-950/70 p-0.5"
+              role="group"
+              aria-label="Selecionar modelo anatômico por sexo"
+            >
+              <button
+                type="button"
+                onClick={() => handleSwitchSex("male")}
+                className={`rounded-md px-2 py-1 text-xs font-semibold transition ${
+                  modelSex === "male" && !modelUrl.startsWith("blob:")
+                    ? "bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/50"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+                title="Carregar modelo anatômico masculino"
+              >
+                ♂ Masc
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchSex("female")}
+                className={`rounded-md px-2 py-1 text-xs font-semibold transition ${
+                  modelSex === "female" && !modelUrl.startsWith("blob:")
+                    ? "bg-pink-500/25 text-pink-200 ring-1 ring-pink-400/50"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+                title="Carregar modelo anatômico feminino"
+              >
+                ♀ Fem
+              </button>
+            </div>
+
+            <div className="mx-0.5 h-5 w-px bg-slate-800" />
+
             <button
               type="button"
               onClick={() => toggleSystem("Skeletal")}

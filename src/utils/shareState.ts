@@ -1,4 +1,4 @@
-import type { AnatomySystem, SelectionFocusMode } from "../types/anatomy";
+import type { AnatomySex, AnatomySystem, SelectionFocusMode } from "../types/anatomy";
 
 export type Vec3Tuple = [number, number, number];
 
@@ -8,6 +8,7 @@ export interface CameraSnapshot {
 }
 
 export interface ShareStateInput {
+  sex?: AnatomySex;
   camera: CameraSnapshot | null;
   visibleSystems: Record<AnatomySystem, boolean>;
   hiddenIds: string[];
@@ -22,6 +23,7 @@ export interface ShareStateInput {
 }
 
 export interface ParsedShareState {
+  sex: AnatomySex | null;
   camera: CameraSnapshot | null;
   visibleSystems: Record<AnatomySystem, boolean> | null;
   hiddenIds: string[] | null;
@@ -125,6 +127,10 @@ function parseBoolFlag(raw: string | undefined): boolean | null {
 export function serializeShareHash(input: ShareStateInput): string {
   const parts: string[] = [];
 
+  if (input.sex === "female") {
+    parts.push("sex=f");
+  }
+
   if (input.camera) {
     parts.push(`cam=${encodeVec3(input.camera.position)}`);
     parts.push(`tgt=${encodeVec3(input.camera.target)}`);
@@ -218,7 +224,16 @@ export function parseShareHash(rawHash: string): ParsedShareState | null {
   const focusKey = params.get("f");
   const selectionFocusMode = focusKey ? FOCUS_KEY_TO_MODE[focusKey] ?? null : null;
 
+  const rawSex = params.get("sex")?.toLowerCase();
+  const sex: AnatomySex | null =
+    rawSex === "f" || rawSex === "female"
+      ? "female"
+      : rawSex === "m" || rawSex === "male"
+      ? "male"
+      : null;
+
   const parsed: ParsedShareState = {
+    sex,
     camera,
     visibleSystems,
     hiddenIds: decodeIds(params.get("h") ?? null),
@@ -233,6 +248,7 @@ export function parseShareHash(rawHash: string): ParsedShareState | null {
   };
 
   const hasRecognizedParam =
+    sex !== null ||
     camera !== null ||
     visibleSystems !== null ||
     parsed.hiddenIds !== null ||
