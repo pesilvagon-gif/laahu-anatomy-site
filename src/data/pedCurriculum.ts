@@ -235,7 +235,7 @@ export const PED_CURRICULUM: PedModule[] = [
         title: "Sistema Digestório e Glândulas Anexas",
         week: "Esplancnologia",
         systemFilter: "Visceral",
-        structurePrefixes: ["Digestive_", "stomach", "liver", "pancrea", "intestin", "colon", "oesophag", "salivary", "gall", "bile", "peritone", "omentum", "tongue", "pharyn"],
+        structurePrefixes: ["Digestive_", "stomach", "liver", "pancrea", "intestin", "jejun", "ileum", "colon", "oesophag", "salivary", "gall", "bile", "peritone", "omentum", "tongue", "pharyn"],
         objectives: [
           "Identificar cavidade oral, faringe, esôfago, estômago, intestino delgado/grosso, fígado, vias biliares e pâncreas"
         ]

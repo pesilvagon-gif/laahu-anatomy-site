@@ -4,6 +4,12 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { isLeftSuperficialMuscle } from "../data/superficialMuscles";
+import {
+  ILEUM_USERDATA_OVERRIDES,
+  JEJUNUM_USERDATA_OVERRIDES,
+  SMALL_INTESTINE_JEJUNUM_FRACTION
+} from "../data/smallIntestine";
+import { splitSmallIntestineMesh } from "../utils/splitSmallIntestine";
 import type { CameraSnapshot } from "../utils/shareState";
 import type {
   AnatomyNodeMeta,
@@ -804,6 +810,140 @@ interface CameraTween {
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 
+function buildBufferGeometryFromSplitPart(
+  part: {
+    attributes: Record<string, Float32Array>;
+    index: Uint32Array;
+  },
+  sourceGeo: THREE.BufferGeometry
+): THREE.BufferGeometry {
+  const geo = new THREE.BufferGeometry();
+  for (const [attrName, array] of Object.entries(part.attributes)) {
+    const srcAttr = sourceGeo.getAttribute(attrName);
+    const itemSize = srcAttr ? srcAttr.itemSize : 3;
+    const normalized = srcAttr ? srcAttr.normalized : false;
+    geo.setAttribute(attrName, new THREE.BufferAttribute(array, itemSize, normalized));
+  }
+  geo.setIndex(new THREE.BufferAttribute(part.index, 1));
+  if (!geo.getAttribute("normal")) {
+    geo.computeVertexNormals();
+  }
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
+ * Divide em memória a malha `jejunum` (tubo pós-duodenal único no Z-Anatomy)
+ * em `jejunum` (proximal) e `ileum` (distal), alinhando o corte à vascularização
+ * da AMS quando ramos jejunais/ileais distintos existirem no GLB, ou mantendo o
+ * corte geodésico contínuo 40%/60% caso contrário.
+ */
+function splitSmallIntestineInScene(loaded: THREE.Group): void {
+  let jejunumMesh: THREE.Mesh | null = null;
+  let hasIleum = false;
+  const jejunalVesselMeshes: THREE.Mesh[] = [];
+  const ilealVesselMeshes: THREE.Mesh[] = [];
+
+  loaded.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const raw = (
+      obj.parent && obj.parent !== loaded && obj.parent.name && obj.name.endsWith("_mesh")
+        ? obj.parent.name
+        : obj.name
+    ).toLowerCase();
+
+    if (raw === "ileum") {
+      hasIleum = true;
+    } else if (raw === "jejunum" && !jejunumMesh) {
+      jejunumMesh = obj;
+    } else if (/jejunal[-_ ]?(arter|vein)/.test(raw)) {
+      jejunalVesselMeshes.push(obj);
+    } else if (/(ileal[-_ ]?(arter|vein)|ileocolic)/.test(raw)) {
+      ilealVesselMeshes.push(obj);
+    }
+  });
+
+  if (!jejunumMesh || hasIleum) return;
+  const targetMesh: THREE.Mesh = jejunumMesh;
+  const sourceGeo = targetMesh.geometry;
+  const posAttr = sourceGeo.getAttribute("position");
+  if (!posAttr || posAttr.itemSize !== 3) return;
+
+  const attributes: Record<string, { array: ArrayLike<number>; itemSize: number }> = {};
+  for (const [name, attr] of Object.entries(sourceGeo.attributes)) {
+    if (attr && "array" in attr && typeof attr.itemSize === "number") {
+      attributes[name] = { array: attr.array as ArrayLike<number>, itemSize: attr.itemSize };
+    }
+  }
+
+  const invJejunumWorld = new THREE.Matrix4().copy(targetMesh.matrixWorld).invert();
+  const extractPointsInJejunumSpace = (meshes: THREE.Mesh[]): Float32Array[] => {
+    const out: Float32Array[] = [];
+    const tmp = new THREE.Vector3();
+    for (const mesh of meshes) {
+      const p = mesh.geometry?.getAttribute("position");
+      if (!p || p.itemSize !== 3) continue;
+      const toLocal = new THREE.Matrix4().multiplyMatrices(invJejunumWorld, mesh.matrixWorld);
+      const arr = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) {
+        tmp.fromBufferAttribute(p, i).applyMatrix4(toLocal);
+        arr[i * 3] = tmp.x;
+        arr[i * 3 + 1] = tmp.y;
+        arr[i * 3 + 2] = tmp.z;
+      }
+      out.push(arr);
+    }
+    return out;
+  };
+
+  try {
+    const splitResult = splitSmallIntestineMesh(
+      {
+        attributes,
+        index: sourceGeo.index ? sourceGeo.index.array : null
+      },
+      {
+        jejunumFraction: SMALL_INTESTINE_JEJUNUM_FRACTION,
+        vascularHints: {
+          jejunalVesselPoints: extractPointsInJejunumSpace(jejunalVesselMeshes),
+          ilealVesselPoints: extractPointsInJejunumSpace(ilealVesselMeshes)
+        }
+      }
+    );
+
+    const jejunumGeo = buildBufferGeometryFromSplitPart(splitResult.jejunum, sourceGeo);
+    const ileumGeo = buildBufferGeometryFromSplitPart(splitResult.ileum, sourceGeo);
+
+    const parentUd =
+      targetMesh.parent && targetMesh.parent !== loaded ? targetMesh.parent.userData ?? {} : {};
+    const baseUd = { ...parentUd, ...(targetMesh.userData ?? {}) };
+
+    targetMesh.geometry = jejunumGeo;
+    sourceGeo.dispose();
+    targetMesh.userData = {
+      ...baseUd,
+      ...JEJUNUM_USERDATA_OVERRIDES
+    };
+
+    const ileumMesh = new THREE.Mesh(ileumGeo, targetMesh.material);
+    ileumMesh.name = "ileum";
+    ileumMesh.position.copy(targetMesh.position);
+    ileumMesh.rotation.copy(targetMesh.rotation);
+    ileumMesh.scale.copy(targetMesh.scale);
+    ileumMesh.userData = {
+      ...baseUd,
+      ...ILEUM_USERDATA_OVERRIDES
+    };
+
+    const attachParent = targetMesh.parent ?? loaded;
+    attachParent.add(ileumMesh);
+    ileumMesh.updateMatrixWorld(true);
+  } catch (err) {
+    console.warn("Não foi possível dividir jejuno/íleo em memória:", err);
+  }
+}
+
 export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewportProps>(
   function AnatomyViewport(
     {
@@ -1353,6 +1493,9 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
       }
 
       const rootInverseMatrix = new THREE.Matrix4().copy(loaded.matrixWorld).invert();
+
+      // Divide jejuno e íleo em memória (preservando os arquivos .glb originais)
+      splitSmallIntestineInScene(loaded);
 
       // 1ª passada rápida: localiza rectus-abdominis L e R para extrair a linha semilunar real
       let rectusMeshL: THREE.Mesh | null = null;

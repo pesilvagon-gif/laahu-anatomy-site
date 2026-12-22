@@ -331,7 +331,7 @@ export function App() {
       id: resolved.target.id,
       label: resolved.target.label,
       ids: resolved.ids,
-      breakdown: `${resolved.muscleIds.length} músculo(s) e ${resolved.structureIds.length} estrutura(s) do sistema ${resolved.target.system === "Nervous" ? "nervoso" : "vascular"}`
+      breakdown: `${resolved.muscleIds.length} estrutura(s) relacionada(s) e ${resolved.structureIds.length} do sistema ${resolved.target.system === "Nervous" ? "nervoso" : "vascular"}`
     });
     setActiveTopic(null);
     setIsolatedIds(null);

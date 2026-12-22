@@ -1651,6 +1651,36 @@ export const MUSCLE_ANATOMY_DB: Record<string, MuscleAnatomyEntry> = {
     innervation: "Nervo retal inferior (ramo do nervo pudendo, S2–S4)",
     vascularization: "Artérias retais inferior e média",
     action: "Fecha voluntariamente o canal anal"
+  },
+
+  // ================= VÍSCERAS ABDOMINAIS: INTESTINO DELGADO =================
+  jejunum: {
+    namePt: "Jejuno",
+    latinName: "Jejunum",
+    origin:
+      "2/5 proximais do intestino delgado, com início na flexura duodenojejunal (quadrante superior esquerdo – QSE)",
+    insertion:
+      "Transição para o íleo na junção jejunoileal, sem limite anatômico nítido",
+    innervation:
+      "Nervos vagos (parassimpático) e fibras simpáticas dos gânglios mesentéricos superiores (T9–T11), integrados pelos plexos mioentérico e submucoso (sistema nervoso entérico)",
+    vascularization:
+      "Artérias jejunais, ramos da artéria mesentérica superior (AMS), com arcos anastomóticos e vasa reta longos",
+    action:
+      "2/5 proximais do intestino delgado; pregas circulares (válvulas coniventes) mais altas e proeminentes — principal sítio de digestão enzimática e absorção de nutrientes"
+  },
+  ileum: {
+    namePt: "Íleo",
+    latinName: "Ileum",
+    origin:
+      "3/5 distais do intestino delgado, a partir da junção jejunoileal (quadrante inferior direito – QID)",
+    insertion:
+      "Término na junção ileocecal, desembocando no ceco (quadrante inferior direito)",
+    innervation:
+      "Nervos vagos (parassimpático) e fibras simpáticas dos gânglios mesentéricos superiores, integrados pelos plexos mioentérico e submucoso (sistema nervoso entérico); rica rede linfoide nas placas de Peyer",
+    vascularization:
+      "Artérias ileais, ramos da artéria mesentérica superior (AMS), e ramo ileal da artéria ileocólica; arcos arteriais com vasa reta curtos",
+    action:
+      "3/5 distais do intestino delgado; pregas circulares menores e placas de Peyer (tecido linfoide); absorção de vitamina B12, sais biliares e água"
   }
 };
 

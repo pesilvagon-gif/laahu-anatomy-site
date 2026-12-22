@@ -667,6 +667,63 @@ export const NEUROVASCULAR_TARGETS: NeurovascularTarget[] = [
     textPatterns: ["artéria ilíaca interna", "ilíaca interna"],
     musclePatterns: ["iliaca interna"],
     glbNames: ["internal-iliac-artery"]
+  },
+  {
+    id: "jejunal-arteries",
+    label: "Artérias e Veias Jejunais (AMS)",
+    system: "Vascular",
+    textPatterns: [
+      "artérias jejunais",
+      "artéria jejunal",
+      "veias jejunais",
+      "jejunais"
+    ],
+    musclePatterns: ["arterias jejunais", "arteria jejunal", "jejunais"],
+    glbNames: [
+      "jejunal-artery",
+      "jejunal-arteries",
+      "jejunal-vein",
+      "jejunal-veins",
+      "superior-mesenteric-artery",
+      "superior-mesenteric-vein"
+    ]
+  },
+  {
+    id: "ileal-arteries",
+    label: "Artérias e Veias Ileais / Ileocólica (AMS)",
+    system: "Vascular",
+    textPatterns: [
+      "artérias ileais",
+      "artéria ileal",
+      "veias ileais",
+      "ramo ileal da artéria ileocólica",
+      "artéria ileocólica",
+      "ileocólica",
+      "ileais"
+    ],
+    musclePatterns: ["arterias ileais", "arteria ileal", "ileais", "ileocolica"],
+    glbNames: [
+      "ileal-artery",
+      "ileal-arteries",
+      "ileal-vein",
+      "ileal-veins",
+      "ileal-branch-of-ileocolic-artery",
+      "ileocolic-artery",
+      "superior-mesenteric-artery",
+      "superior-mesenteric-vein"
+    ]
+  },
+  {
+    id: "superior-mesenteric-artery",
+    label: "Artéria Mesentérica Superior (AMS)",
+    system: "Vascular",
+    textPatterns: [
+      "artéria mesentérica superior (ams)",
+      "artéria mesentérica superior",
+      "mesentérica superior"
+    ],
+    musclePatterns: ["arteria mesenterica superior", "mesenterica superior"],
+    glbNames: ["superior-mesenteric-artery", "superior-mesenteric-vein"]
   }
 ];
 
@@ -796,7 +853,7 @@ export function resolveNeurovascularTarget(
   const muscleIds = catalog
     .filter(
       (item) =>
-        item.system === "Muscular" &&
+        (item.system === "Muscular" || item.system === "Visceral") &&
         !item.accessory &&
         relatedMuscleKeys.has(normalizeZAnatomyId(item.name))
     )
