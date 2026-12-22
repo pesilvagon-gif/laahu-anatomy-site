@@ -3,7 +3,9 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+import { Crosshair, EyeOff, FileText, Focus } from "lucide-react";
 import { isLeftSuperficialMuscle } from "../data/superficialMuscles";
+import { extractLaterality } from "../data/muscleAnatomy";
 import {
   ILEUM_USERDATA_OVERRIDES,
   JEJUNUM_USERDATA_OVERRIDES,
@@ -59,6 +61,7 @@ interface AnatomyViewportProps {
   resetCameraTrigger: number;
   onSelectMesh: (meta: AnatomyNodeMeta | null, additive: boolean) => void;
   onPeelMesh: (meta: AnatomyNodeMeta) => void;
+  onIsolateMesh?: (meta: AnatomyNodeMeta) => void;
   onCatalogLoaded: (items: AnatomyNodeMeta[]) => void;
   onStatusChange: (status: ModelStatus) => void;
   /** Oculta o rótulo flutuante de hover (usado no Modo Prova para não revelar nomes). */
@@ -982,6 +985,7 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
       resetCameraTrigger,
       onSelectMesh,
       onPeelMesh,
+      onIsolateMesh,
       onCatalogLoaded,
       onStatusChange,
       redactHoverNames = false,
@@ -1073,6 +1077,8 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
   onSelectRef.current = onSelectMesh;
   const onPeelRef = useRef(onPeelMesh);
   onPeelRef.current = onPeelMesh;
+  const onIsolateRef = useRef(onIsolateMesh);
+  onIsolateRef.current = onIsolateMesh;
   const multiSelectModeRef = useRef(multiSelectMode);
   multiSelectModeRef.current = multiSelectMode;
   const xrayMusclesRef = useRef(xrayMuscles);
@@ -1084,7 +1090,16 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
   const aponeurosisTranslucentRef = useRef(aponeurosisTranslucent);
   aponeurosisTranslucentRef.current = aponeurosisTranslucent;
 
-  const [hoverName, setHoverName] = useState<string | null>(null);
+  const [hoverInfo, setHoverInfo] = useState<{
+    label: string;
+    sideBadge: string | null;
+  } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    meta: AnatomyNodeMeta;
+    x: number;
+    y: number;
+  } | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const [modelRevision, setModelRevision] = useState(0);
   const hoverIdRef = useRef<string | null>(null);
 
@@ -1263,8 +1278,16 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
     controls.target.copy(HOME_TARGET);
     controls.minDistance = 0.12;
     controls.maxDistance = 6;
+    let isCameraDragging = false;
     controls.addEventListener("start", () => {
       tweenRef.current = null;
+      isCameraDragging = true;
+      hoverIdRef.current = null;
+      setHoverInfo(null);
+      setContextMenu(null);
+    });
+    controls.addEventListener("end", () => {
+      isCameraDragging = false;
     });
     controlsRef.current = controls;
 
@@ -1349,19 +1372,73 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
     };
 
     let downPos = { x: 0, y: 0 };
+    let rightDownPos = { x: 0, y: 0 };
     let isPointerDown = false;
     let lastHoverTime = 0;
+    let hoverRafId = 0;
+    let pendingHoverClient: { x: number; y: number } | null = null;
+
+    const positionHoverBadge = (clientX: number, clientY: number) => {
+      const badge = hoverBadgeRef.current;
+      if (!badge) return;
+      const rect = canvas.getBoundingClientRect();
+      const offset = 14;
+      const margin = 8;
+      const badgeW = badge.offsetWidth || 180;
+      const badgeH = badge.offsetHeight || 28;
+      let x = clientX - rect.left + offset;
+      let y = clientY - rect.top + offset;
+      if (x + badgeW > rect.width - margin) {
+        x = Math.max(margin, clientX - rect.left - badgeW - offset);
+      }
+      if (y + badgeH > rect.height - margin) {
+        y = Math.max(margin, clientY - rect.top - badgeH - offset);
+      }
+      x = Math.max(margin, Math.min(x, Math.max(margin, rect.width - badgeW - margin)));
+      y = Math.max(margin, Math.min(y, Math.max(margin, rect.height - badgeH - margin)));
+      badge.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+    };
 
     const handlePointerDown = (e: PointerEvent) => {
-      downPos = { x: e.clientX, y: e.clientY };
+      if (e.button === 2) {
+        rightDownPos = { x: e.clientX, y: e.clientY };
+      } else {
+        downPos = { x: e.clientX, y: e.clientY };
+      }
       isPointerDown = true;
-      setHoverName(null);
+      setHoverInfo(null);
       hoverIdRef.current = null;
+      setContextMenu(null);
     };
 
     const handlePointerUp = (e: PointerEvent) => {
-      if (e.button !== 0) return;
       isPointerDown = false;
+
+      if (e.button === 2) {
+        if (redactHoverNamesRef.current || e.pointerType !== "mouse") return;
+        const dist = Math.hypot(e.clientX - rightDownPos.x, e.clientY - rightDownPos.y);
+        if (dist >= 5) return;
+        const meta = pickStructure(e.clientX, e.clientY);
+        if (!meta) return;
+        const rect = canvas.getBoundingClientRect();
+        const menuW = 228;
+        const menuH = 212;
+        const margin = 8;
+        const x = Math.max(
+          margin,
+          Math.min(e.clientX - rect.left, Math.max(margin, rect.width - menuW - margin))
+        );
+        const y = Math.max(
+          margin,
+          Math.min(e.clientY - rect.top, Math.max(margin, rect.height - menuH - margin))
+        );
+        hoverIdRef.current = null;
+        setHoverInfo(null);
+        setContextMenu({ meta, x, y });
+        return;
+      }
+
+      if (e.button !== 0) return;
       if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
 
       const meta = pickStructure(e.clientX, e.clientY);
@@ -1369,13 +1446,17 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
         if (meta) {
           onPeelRef.current(meta);
           hoverIdRef.current = null;
-          setHoverName(null);
+          setHoverInfo(null);
         }
         return;
       }
 
       const additive = e.shiftKey || e.ctrlKey || e.metaKey || multiSelectModeRef.current;
       onSelectRef.current(meta, additive);
+    };
+
+    const handleContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
     };
 
     const handleDoubleClick = (e: MouseEvent) => {
@@ -1388,42 +1469,39 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
       focusCameraOnBox(box);
     };
 
-    const handlePointerMove = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse" || isPointerDown) return;
-      if (redactHoverNamesRef.current) {
-        if (hoverIdRef.current !== null) {
-          hoverIdRef.current = null;
-          setHoverName(null);
-        }
-        canvas.style.cursor = "grab";
+    const runHoverRaycast = () => {
+      hoverRafId = 0;
+      const pt = pendingHoverClient;
+      if (!pt || isPointerDown || isCameraDragging || redactHoverNamesRef.current) {
         return;
       }
-      const rect = canvas.getBoundingClientRect();
-      if (hoverBadgeRef.current) {
-        hoverBadgeRef.current.style.transform = `translate(${e.clientX - rect.left + 14}px, ${e.clientY - rect.top + 16}px)`;
-      }
+      positionHoverBadge(pt.x, pt.y);
       const now = performance.now();
-      if (now - lastHoverTime < 65) return;
+      if (now - lastHoverTime < 40) return;
       lastHoverTime = now;
-      const meta = pickStructure(e.clientX, e.clientY);
+
+      const meta = pickStructure(pt.x, pt.y);
       const id = meta?.id ?? null;
       const badgeKey = id ? `${peelModeRef.current ? "peel:" : "sel:"}${id}` : null;
       if (badgeKey !== hoverIdRef.current) {
         hoverIdRef.current = badgeKey;
-        const hoverLabel = meta
-          ? getDisplayNamePtBr(meta.name, {
-              side: meta.side,
-              includeSide: true,
-              fallbackName: meta.anatomical_name
-            })
-          : null;
-        setHoverName(
-          hoverLabel
-            ? peelModeRef.current
-              ? `Ocultar: ${hoverLabel}`
-              : hoverLabel
-            : null
-        );
+        if (meta) {
+          const baseName = getDisplayNamePtBr(meta.name, {
+            side: meta.side,
+            includeSide: false,
+            fallbackName: meta.anatomical_name
+          });
+          const lat = extractLaterality(meta.name, meta.side);
+          const sideBadge =
+            lat.code === "R" ? "Direito" : lat.code === "L" ? "Esquerdo" : null;
+          setHoverInfo({
+            label: peelModeRef.current ? `Ocultar: ${baseName}` : baseName,
+            sideBadge
+          });
+          requestAnimationFrame(() => positionHoverBadge(pt.x, pt.y));
+        } else {
+          setHoverInfo(null);
+        }
         canvas.style.cursor = meta
           ? peelModeRef.current
             ? "crosshair"
@@ -1432,17 +1510,52 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
       }
     };
 
+    const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") {
+        if (hoverIdRef.current !== null) {
+          hoverIdRef.current = null;
+          setHoverInfo(null);
+        }
+        return;
+      }
+      if (isPointerDown || isCameraDragging) return;
+      if (redactHoverNamesRef.current) {
+        if (hoverIdRef.current !== null) {
+          hoverIdRef.current = null;
+          setHoverInfo(null);
+        }
+        canvas.style.cursor = "grab";
+        return;
+      }
+      pendingHoverClient = { x: e.clientX, y: e.clientY };
+      if (!hoverRafId) {
+        hoverRafId = requestAnimationFrame(runHoverRaycast);
+      }
+    };
+
     const handlePointerLeave = () => {
       isPointerDown = false;
+      pendingHoverClient = null;
+      if (hoverRafId) {
+        cancelAnimationFrame(hoverRafId);
+        hoverRafId = 0;
+      }
       hoverIdRef.current = null;
-      setHoverName(null);
+      setHoverInfo(null);
+    };
+
+    const handleWheel = () => {
+      setContextMenu(null);
     };
 
     canvas.addEventListener("pointerdown", handlePointerDown);
     canvas.addEventListener("pointerup", handlePointerUp);
+    canvas.addEventListener("contextmenu", handleContextMenu);
     canvas.addEventListener("dblclick", handleDoubleClick);
     canvas.addEventListener("pointermove", handlePointerMove);
     canvas.addEventListener("pointerleave", handlePointerLeave);
+    canvas.addEventListener("pointercancel", handlePointerLeave);
+    canvas.addEventListener("wheel", handleWheel, { passive: true });
 
     const resizeObserver = new ResizeObserver(() => {
       if (container.clientWidth === 0 || container.clientHeight === 0) return;
@@ -1470,15 +1583,19 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
 
     return () => {
       cancelAnimationFrame(rafId);
+      if (hoverRafId) cancelAnimationFrame(hoverRafId);
       gridRef.current?.dispose();
       gridRef.current = null;
       sceneRef.current = null;
       resizeObserver.disconnect();
       canvas.removeEventListener("pointerdown", handlePointerDown);
       canvas.removeEventListener("pointerup", handlePointerUp);
+      canvas.removeEventListener("contextmenu", handleContextMenu);
       canvas.removeEventListener("dblclick", handleDoubleClick);
       canvas.removeEventListener("pointermove", handlePointerMove);
       canvas.removeEventListener("pointerleave", handlePointerLeave);
+      canvas.removeEventListener("pointercancel", handlePointerLeave);
+      canvas.removeEventListener("wheel", handleWheel);
       disposeSelectionClones();
       disposeCaseClones();
       disposeHighlightClones();
@@ -2157,30 +2274,167 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
     flyTo(target.clone().add(offset), target);
   }, [cameraPresetRequest]);
 
-  // Atualiza cursor/badge imediatamente ao alternar o Modo Bisturi
+  // Atualiza cursor/badge imediatamente ao alternar o Modo Bisturi ou Modo Prova
   useEffect(() => {
     const container = containerRef.current;
     const canvas = container?.querySelector("canvas");
     if (!canvas) return;
     hoverIdRef.current = null;
-    setHoverName(null);
+    setHoverInfo(null);
+    if (redactHoverNames) {
+      setContextMenu(null);
+    }
     canvas.style.cursor = peelMode && !redactHoverNames ? "crosshair" : "grab";
   }, [peelMode, redactHoverNames]);
+
+  // Fecha o menu contextual ao clicar fora ou apertar Esc
+  useEffect(() => {
+    if (!contextMenu) return;
+    const onGlobalPointerDown = (e: PointerEvent) => {
+      if (contextMenuRef.current && contextMenuRef.current.contains(e.target as Node)) {
+        return;
+      }
+      setContextMenu(null);
+    };
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setContextMenu(null);
+      }
+    };
+    window.addEventListener("pointerdown", onGlobalPointerDown, true);
+    window.addEventListener("keydown", onGlobalKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onGlobalPointerDown, true);
+      window.removeEventListener("keydown", onGlobalKeyDown);
+    };
+  }, [contextMenu]);
+
+  const contextMenuTitle = contextMenu
+    ? getDisplayNamePtBr(contextMenu.meta.name, {
+        side: contextMenu.meta.side,
+        includeSide: false,
+        fallbackName: contextMenu.meta.anatomical_name
+      })
+    : "";
+  const contextMenuLaterality = contextMenu
+    ? extractLaterality(contextMenu.meta.name, contextMenu.meta.side)
+    : null;
 
   return (
     <div className="laahu-viewport-bg relative h-full w-full select-none">
       <div ref={containerRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
+
+      {/* Tooltip instantâneo flutuante no hover (Desktop) */}
       <div
         ref={hoverBadgeRef}
         aria-hidden="true"
-        className={`pointer-events-none absolute left-0 top-0 z-10 max-w-72 truncate rounded-md border px-2.5 py-1 text-[11px] font-medium shadow-lg backdrop-blur-sm transition-opacity duration-100 ${
+        className={`pointer-events-none absolute left-0 top-0 z-20 flex max-w-80 items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium shadow-lg transition-opacity duration-100 ${
           peelMode
             ? "border-rose-500/60 bg-rose-950/92 text-rose-100"
-            : "border-slate-700/80 bg-slate-900/95 text-slate-100"
-        } ${hoverName && !redactHoverNames ? "opacity-100" : "opacity-0"}`}
+            : "laahu-panel text-[var(--laahu-text)]"
+        } ${hoverInfo && !redactHoverNames && !contextMenu ? "opacity-100" : "opacity-0"}`}
       >
-        {redactHoverNames ? null : hoverName}
+        {!redactHoverNames && hoverInfo && (
+          <>
+            <span className="truncate">{hoverInfo.label}</span>
+            {hoverInfo.sideBadge && (
+              <span
+                className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold ${
+                  peelMode
+                    ? "bg-rose-500/30 text-rose-100"
+                    : "bg-[var(--laahu-accent-soft)] text-[var(--laahu-accent)]"
+                }`}
+              >
+                {hoverInfo.sideBadge}
+              </span>
+            )}
+          </>
+        )}
       </div>
+
+      {/* Menu contextual rápido no clique direito sobre uma malha 3D (Desktop) */}
+      {contextMenu && !redactHoverNames && (
+        <div
+          ref={contextMenuRef}
+          role="menu"
+          aria-label={`Ações rápidas para ${contextMenuTitle}`}
+          style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
+          className="laahu-panel animate-panel-in absolute z-40 w-56 overflow-hidden rounded-xl border p-1.5 shadow-2xl"
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <div className="border-b border-[var(--laahu-border)] px-2.5 py-1.5">
+            <p className="laahu-serif truncate text-[13px] font-semibold text-[var(--laahu-text)]">
+              {contextMenuTitle}
+            </p>
+            {contextMenuLaterality && contextMenuLaterality.code !== "C" && (
+              <p className="text-[10px] font-medium text-[var(--laahu-text-secondary)]">
+                Lado {contextMenuLaterality.code === "R" ? "Direito" : "Esquerdo"}
+              </p>
+            )}
+          </div>
+
+          <div className="mt-1 space-y-0.5">
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const target = contextMenu.meta;
+                setContextMenu(null);
+                onSelectRef.current(target, false);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[var(--laahu-text)] transition hover:bg-[var(--laahu-surface-hover)]"
+            >
+              <FileText className="h-3.5 w-3.5 text-[var(--laahu-accent)]" />
+              Abrir ficha / Selecionar
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const target = contextMenu.meta;
+                setContextMenu(null);
+                const mesh = meshesRef.current.get(target.id);
+                if (mesh) {
+                  focusCameraOnBox(new THREE.Box3().setFromObject(mesh));
+                }
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[var(--laahu-text)] transition hover:bg-[var(--laahu-surface-hover)]"
+            >
+              <Crosshair className="h-3.5 w-3.5 text-[var(--laahu-gold)]" />
+              Focar câmera
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const target = contextMenu.meta;
+                setContextMenu(null);
+                onIsolateRef.current?.(target);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[var(--laahu-text)] transition hover:bg-[var(--laahu-surface-hover)]"
+            >
+              <Focus className="h-3.5 w-3.5 text-amber-400" />
+              Isolar apenas esta
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const target = contextMenu.meta;
+                setContextMenu(null);
+                onPeelRef.current(target);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-rose-400 transition hover:bg-rose-500/15"
+            >
+              <EyeOff className="h-3.5 w-3.5" />
+              Ocultar (Bisturi)
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
   }

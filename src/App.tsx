@@ -33,6 +33,7 @@ import { StructureInspector } from "./components/StructureInspector";
 import { ClinicalCaseModal } from "./components/ClinicalCaseModal";
 import { Tools3DMenu } from "./components/Tools3DMenu";
 import { LaahuPresetsDrawer } from "./components/LaahuPresetsDrawer";
+import { FirstVisitHint } from "./components/FirstVisitHint";
 import { resolvePresetIds, type LaahuPreset } from "./data/laahuPresets";
 import { PracticalExamPanel } from "./modules/practicalExam/PracticalExamPanel";
 import { usePracticalExam } from "./modules/practicalExam/usePracticalExam";
@@ -821,6 +822,35 @@ export function App() {
     }
   };
 
+  const handleIsolateSingleMesh = (meta: AnatomyNodeMeta) => {
+    if (meta.accessory) {
+      setShowAccessories(true);
+    }
+    setVisibleSystems((prev) => (prev[meta.system] ? prev : { ...prev, [meta.system]: true }));
+    unhideIds([meta.id]);
+    setActiveTopic(null);
+    setActivePreset(null);
+    setActiveHighlight(null);
+    setCasePrefixes([]);
+    setSelectedIds([meta.id]);
+    setActiveSelectedId(meta.id);
+    setIsolatedIds([meta.id]);
+    setIsolatedGroup({
+      id: `single:${meta.id}`,
+      label: getDisplayNamePtBr(meta.name, {
+        side: meta.side,
+        includeSide: false,
+        fallbackName: meta.anatomical_name
+      }),
+      count: 1
+    });
+    setSkeletonGuide(false);
+    setSelectionFocusMode("translucent");
+    requestAnimationFrame(() => {
+      viewportRef.current?.focusOnIds([meta.id]);
+    });
+  };
+
   const handleUpdateClippingAxis = (
     axis: ClippingAxisKey,
     patch: Partial<ClippingConfig[ClippingAxisKey]>
@@ -1328,6 +1358,10 @@ export function App() {
               if (examActive) return;
               handlePeelMesh(meta);
             }}
+            onIsolateMesh={(meta) => {
+              if (examActive) return;
+              handleIsolateSingleMesh(meta);
+            }}
             onCatalogLoaded={handleCatalogLoaded}
             onStatusChange={setModelStatus}
             redactHoverNames={examActive}
@@ -1564,6 +1598,9 @@ export function App() {
               )}
             </div>
           )}
+
+          {/* Dica rápida de 1º acesso (exibida apenas uma vez via localStorage) */}
+          <FirstVisitHint hidden={examActive || modelStatus.loading} />
 
           {/* Overlay de carregamento do GLB Draco com brasão oficial da LAAHU e progresso real (% / MB) */}
           {modelStatus.loading && (
