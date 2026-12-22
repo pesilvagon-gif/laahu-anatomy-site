@@ -1404,7 +1404,7 @@ export function App() {
                 </div>
               )}
 
-              {isolatedGroup && (
+              {isolatedGroup && !(isolatedIds && isolatedIds.length > 0) && (
                 <div className="laahu-panel pointer-events-auto flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs">
                   <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--laahu-accent)]" />
                   <span className="truncate font-medium text-[var(--laahu-text)]">
