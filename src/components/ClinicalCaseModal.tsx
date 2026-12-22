@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, Eye, KeyRound, Sparkles, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, Focus, KeyRound, Sparkles, X } from "lucide-react";
 import { analyzeClinicalCase } from "../services/clinicalCaseAnalyzer";
 import type {
   AnatomyNodeMeta,
@@ -11,7 +11,11 @@ interface ClinicalCaseModalProps {
   open: boolean;
   catalog: AnatomyNodeMeta[];
   onClose: () => void;
-  onHighlightStructures: (prefixes: string[], suggestedSex?: AnatomySex) => void;
+  onHighlightStructures: (
+    prefixes: string[],
+    mode: "context" | "isolate",
+    suggestedSex?: AnatomySex
+  ) => void;
 }
 
 const EXAMPLE_CASES: { id: string; badge: string; label: string; text: string }[] = [
@@ -214,20 +218,40 @@ export function ClinicalCaseModal({
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    onHighlightStructures(
-                      result.estruturasRelacionadas.map((s) => s.id),
-                      result.sexoSugerido
-                    );
-                    onClose();
-                  }}
-                  className="flex items-center gap-1.5 rounded-lg bg-cyan-500/20 px-3 py-1 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/30"
-                >
-                  <Eye className="h-3.5 w-3.5" />
-                  Destacar todas no 3D
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onHighlightStructures(
+                        result.estruturasRelacionadas.map((s) => s.id),
+                        "context",
+                        result.sexoSugerido
+                      );
+                      onClose();
+                    }}
+                    className="flex items-center gap-1.5 rounded-lg bg-cyan-500/20 px-2.5 py-1 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/30"
+                    title="Liga camadas necessárias, destaca estruturas e aplica transparência ao redor"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    No contexto
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onHighlightStructures(
+                        result.estruturasRelacionadas.map((s) => s.id),
+                        "isolate",
+                        result.sexoSugerido
+                      );
+                      onClose();
+                    }}
+                    className="flex items-center gap-1.5 rounded-lg bg-amber-500/20 px-2.5 py-1 text-xs font-semibold text-amber-200 hover:bg-amber-500/30"
+                    title="Oculta todo o resto e mostra exclusivamente as estruturas deste caso"
+                  >
+                    <Focus className="h-3.5 w-3.5" />
+                    Isolar todas
+                  </button>
+                </div>
               </div>
 
               <div>
@@ -279,16 +303,30 @@ export function ClinicalCaseModal({
                           {s.papelNoCaso}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onHighlightStructures([s.id], result.sexoSugerido);
-                          onClose();
-                        }}
-                        className="shrink-0 rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-cyan-300 hover:bg-slate-700"
-                      >
-                        Ver no 3D
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onHighlightStructures([s.id], "context", result.sexoSugerido);
+                            onClose();
+                          }}
+                          className="rounded-lg bg-slate-800 px-2 py-1 text-[11px] font-medium text-cyan-300 hover:bg-slate-700"
+                          title="Selecionar no contexto (liga a camada e aplica transparência ao redor)"
+                        >
+                          No contexto
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onHighlightStructures([s.id], "isolate", result.sexoSugerido);
+                            onClose();
+                          }}
+                          className="rounded-lg bg-amber-500/15 px-2 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25"
+                          title="Isolar apenas esta estrutura no 3D"
+                        >
+                          Isolar
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>

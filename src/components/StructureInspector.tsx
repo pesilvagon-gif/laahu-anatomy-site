@@ -17,6 +17,11 @@ import {
 } from "../data/muscleAnatomy";
 import { lookupVisceraAnatomy } from "../data/visceraAnatomy";
 import {
+  lookupBoneAnatomy,
+  lookupNerveAnatomy,
+  lookupVesselAnatomy
+} from "../data/neuroVascularBoneAnatomy";
+import {
   getDisplayNamePtBr,
   translateRegionPtBr,
   translateSystemPtBr
@@ -125,9 +130,29 @@ export function StructureInspector({
       ? lookupVisceraAnatomy(activeItem.name, activeItem.anatomical_name, activeItem.system)
       : { key: "", entry: null };
   const visceraEntry = visceraLookup.entry;
-  const { entry } = visceraEntry
-    ? { entry: null }
-    : lookupMuscleAnatomy(activeItem.name, activeItem.anatomical_name);
+
+  const nerveLookup =
+    !visceraEntry && activeItem.system === "Nervous"
+      ? lookupNerveAnatomy(activeItem.name)
+      : { key: "", entry: null };
+  const nerveEntry = nerveLookup.entry;
+
+  const vesselLookup =
+    !visceraEntry && activeItem.system === "Vascular"
+      ? lookupVesselAnatomy(activeItem.name)
+      : { key: "", entry: null };
+  const vesselEntry = vesselLookup.entry;
+
+  const boneLookup =
+    !visceraEntry && activeItem.system === "Skeletal"
+      ? lookupBoneAnatomy(activeItem.name)
+      : { key: "", entry: null };
+  const boneEntry = boneLookup.entry;
+
+  const { entry } =
+    visceraEntry || nerveEntry || vesselEntry || boneEntry
+      ? { entry: null }
+      : lookupMuscleAnatomy(activeItem.name, activeItem.anatomical_name);
   const laterality = extractLaterality(activeItem.name, activeItem.side);
 
   const displayNamePt = getDisplayNamePtBr(activeItem.name, {
@@ -137,6 +162,9 @@ export function StructureInspector({
   });
   const displayLatin =
     visceraEntry?.latinName ??
+    nerveEntry?.latinName ??
+    vesselEntry?.latinName ??
+    boneEntry?.latinName ??
     entry?.latinName ??
     (activeItem.latin_name && activeItem.latin_name !== "—" ? activeItem.latin_name : null);
 
@@ -511,6 +539,143 @@ export function StructureInspector({
                       </dd>
                     </div>
                   )}
+                </dl>
+              ) : nerveEntry ? (
+                <dl className="space-y-2.5 border-t border-slate-800/90 pt-3 text-xs">
+                  {nerveLookup.substructureNote && (
+                    <div className="rounded-lg border border-amber-500/25 bg-amber-500/[0.07] px-2.5 py-1.5 text-[10.5px] leading-snug text-amber-200">
+                      {nerveLookup.substructureNote}
+                    </div>
+                  )}
+
+                  <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                      Origem / Raízes
+                    </dt>
+                    <dd className="mt-1 leading-relaxed text-slate-100">{nerveEntry.origem}</dd>
+                  </div>
+
+                  <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                      Trajeto Anatômico
+                    </dt>
+                    <dd className="mt-1 leading-relaxed text-slate-100">{nerveEntry.trajeto}</dd>
+                  </div>
+
+                  <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-rose-300">
+                      Território Motor
+                    </dt>
+                    <dd className="mt-1 leading-relaxed text-slate-100">
+                      {nerveEntry.territorioMotor}
+                    </dd>
+                  </div>
+
+                  <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                      Território Sensitivo
+                    </dt>
+                    <dd className="mt-1 leading-relaxed text-slate-100">
+                      {nerveEntry.territorioSensitivo}
+                    </dd>
+                  </div>
+
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/[0.07] p-2.5">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                      Lesão Clássica (Correlação Clínica)
+                    </dt>
+                    <dd className="mt-1 leading-relaxed text-amber-100">
+                      {nerveEntry.lesaoClassica}
+                    </dd>
+                  </div>
+                </dl>
+              ) : vesselEntry ? (
+                <dl className="space-y-2.5 border-t border-slate-800/90 pt-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                        vesselEntry.tipo === "arteria"
+                          ? "bg-rose-500/20 text-rose-200 ring-1 ring-rose-400/35"
+                          : "bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/35"
+                      }`}
+                    >
+                      {vesselEntry.tipo === "arteria" ? "Artéria" : "Veia"}
+                    </span>
+                    {vesselLookup.substructureNote && (
+                      <span className="text-[10.5px] text-slate-400">
+                        {vesselLookup.substructureNote}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-rose-300">
+                      {vesselEntry.tipo === "arteria" ? "Origem" : "Formação e Drenagem"}
+                    </dt>
+                    <dd className="mt-1 leading-relaxed text-slate-100">{vesselEntry.origem}</dd>
+                  </div>
+
+                  <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                      {vesselEntry.tipo === "arteria"
+                        ? "Ramos Principais"
+                        : "Tributárias Principais"}
+                    </dt>
+                    <dd className="mt-1 leading-relaxed text-slate-100">
+                      <NeurovascularRichText
+                        text={vesselEntry.ramosPrincipais}
+                        system="Vascular"
+                        onTargetClick={onHighlightNeurovascular}
+                        interactive={!lockSelectionControls}
+                      />
+                    </dd>
+                  </div>
+
+                  <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                      {vesselEntry.tipo === "arteria"
+                        ? "Território de Irrigação"
+                        : "Território de Drenagem"}
+                    </dt>
+                    <dd className="mt-1 leading-relaxed text-slate-100">
+                      {vesselEntry.territorio}
+                    </dd>
+                  </div>
+                </dl>
+              ) : boneEntry ? (
+                <dl className="space-y-2.5 border-t border-slate-800/90 pt-3 text-xs">
+                  {boneLookup.substructureNote && (
+                    <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/[0.07] px-2.5 py-1.5 text-[10.5px] leading-snug text-cyan-200">
+                      {boneLookup.substructureNote}
+                    </div>
+                  )}
+
+                  <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                      Classificação Morfológica
+                    </dt>
+                    <dd className="mt-1 leading-relaxed text-slate-100">
+                      {boneEntry.classificacao}
+                    </dd>
+                  </div>
+
+                  <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                      Articulações
+                    </dt>
+                    <dd className="mt-1 leading-relaxed text-slate-100">
+                      {boneEntry.articulacoes}
+                    </dd>
+                  </div>
+
+                  <div className="rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-rose-300">
+                      Acidentes Ósseos Principais
+                    </dt>
+                    <dd className="mt-1 leading-relaxed text-slate-100">
+                      {boneEntry.acidentesOsseos}
+                    </dd>
+                  </div>
                 </dl>
               ) : entry ? (
                 <dl className="space-y-2.5 border-t border-slate-800/90 pt-3 text-xs">

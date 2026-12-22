@@ -1,11 +1,11 @@
-import { Compass, Sparkles, X } from "lucide-react";
+import { Compass, Eye, Focus, Sparkles, X } from "lucide-react";
 import { LAAHU_PRESETS, type LaahuPreset } from "../data/laahuPresets";
 
 interface LaahuPresetsDrawerProps {
   open: boolean;
   activePresetId: string | null;
   onClose: () => void;
-  onSelectPreset: (preset: LaahuPreset) => void;
+  onSelectPreset: (preset: LaahuPreset, mode: "context" | "isolate") => void;
 }
 
 const CATEGORY_STYLES: Record<LaahuPreset["category"], string> = {
@@ -57,17 +57,12 @@ export function LaahuPresetsDrawer({
           {LAAHU_PRESETS.map((preset, index) => {
             const isActive = preset.id === activePresetId;
             return (
-              <button
+              <div
                 key={preset.id}
-                type="button"
-                onClick={() => {
-                  onSelectPreset(preset);
-                  onClose();
-                }}
                 className={`group w-full rounded-xl border p-3 text-left transition ${
                   isActive
                     ? "border-cyan-400/60 bg-cyan-500/12 shadow-md shadow-cyan-950/30"
-                    : "border-slate-800 bg-slate-950/60 hover:border-slate-700 hover:bg-slate-800/70"
+                    : "border-slate-800 bg-slate-950/60 hover:border-slate-700"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -75,7 +70,7 @@ export function LaahuPresetsDrawer({
                     <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-800 font-mono text-[10px] font-bold text-slate-300">
                       {index + 1}
                     </span>
-                    <span className="text-xs font-bold text-white group-hover:text-cyan-200">
+                    <span className="text-xs font-bold text-white">
                       {preset.title}
                     </span>
                   </div>
@@ -99,7 +94,34 @@ export function LaahuPresetsDrawer({
                 <p className="mt-1 text-[10.5px] leading-relaxed text-slate-400">
                   {preset.didacticNote}
                 </p>
-              </button>
+
+                <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectPreset(preset, "context");
+                      onClose();
+                    }}
+                    className="flex items-center justify-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-200 transition hover:bg-cyan-500/25"
+                    title="Liga as camadas ideais, destaca as estruturas e aplica transparência ao redor"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    No contexto
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectPreset(preset, "isolate");
+                      onClose();
+                    }}
+                    className="flex items-center justify-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25"
+                    title="Mostra exclusivamente as estruturas deste roteiro (com opção de Esqueleto guia)"
+                  >
+                    <Focus className="h-3.5 w-3.5" />
+                    Isolar
+                  </button>
+                </div>
+              </div>
             );
           })}
         </div>

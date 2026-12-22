@@ -8,6 +8,7 @@ import {
   Compass,
   Dumbbell,
   Eye,
+  Focus,
   HeartPulse,
   Layers,
   LogOut,
@@ -175,10 +176,11 @@ export function App() {
   const [activeTopic, setActiveTopic] = useState<PedTopic | null>(null);
   const [activePreset, setActivePreset] = useState<LaahuPreset | null>(null);
   const [presetsDrawerOpen, setPresetsDrawerOpen] = useState(false);
-  const pendingPresetRef = useRef<LaahuPreset | null>(null);
-  const pendingCasePrefixesRef = useRef<string[] | null>(null);
+  const pendingPresetRef = useRef<{ preset: LaahuPreset; mode: "context" | "isolate" } | null>(null);
+  const pendingCasePrefixesRef = useRef<{ prefixes: string[]; mode: "context" | "isolate" } | null>(null);
   const [activeHighlight, setActiveHighlight] = useState<ActiveHighlightState | null>(null);
   const [isolatedGroup, setIsolatedGroup] = useState<IsolatedGroupState | null>(null);
+  const [skeletonGuide, setSkeletonGuide] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -335,6 +337,16 @@ export function App() {
   const handleClearIsolatedGroup = () => {
     setIsolatedGroup(null);
     setIsolatedIds(null);
+    setSkeletonGuide(false);
+  };
+
+  const handleRestoreIsolationView = () => {
+    setIsolatedIds(null);
+    setIsolatedGroup(null);
+    setActiveTopic(null);
+    setActivePreset(null);
+    setSkeletonGuide(false);
+    setSelectionFocusMode((mode) => (mode === "isolate" ? "translucent" : mode));
   };
 
   const enableSystemsForIds = (ids: string[]) => {
@@ -377,10 +389,14 @@ export function App() {
     setActiveTopic(null);
     setIsolatedIds(null);
     setIsolatedGroup(null);
+    setSkeletonGuide(false);
     setCasePrefixes([]);
     unhideIds(resolved.ids);
     enableSystemsForIds(resolved.ids);
-    setSelectionFocusMode((mode) => (mode === "isolate" ? "translucent" : mode));
+    setSelectionFocusMode("translucent");
+    requestAnimationFrame(() => {
+      viewportRef.current?.focusOnIds(resolved.ids);
+    });
   };
 
   const handleHighlightFunctionalGroup = (group: FunctionalGroup) => {
@@ -516,23 +532,52 @@ export function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [caseModalOpen, selectedIds.length, hiddenIds.length, examActive]);
 
-  const applyPresetToCatalog = (preset: LaahuPreset, targetCatalog: AnatomyNodeMeta[]) => {
+  const applyPresetToCatalog = (
+    preset: LaahuPreset,
+    targetCatalog: AnatomyNodeMeta[],
+    mode: "context" | "isolate" = "context"
+  ) => {
     const { highlightIds, hideIds } = resolvePresetIds(preset, targetCatalog);
+    const matchedSystems = getSystemsForIds(highlightIds, targetCatalog);
+    const mergedSystems: Record<AnatomySystem, boolean> = { ...preset.visibleSystems };
+    matchedSystems.forEach((sys) => {
+      mergedSystems[sys] = true;
+    });
+
     setActivePreset(preset);
     setSelectedIds([]);
     setActiveSelectedId(null);
-    setIsolatedIds(null);
-    setIsolatedGroup(null);
     setActiveTopic(null);
     setCasePrefixes([]);
     setMirrorDissection(false);
     setPeelMode(false);
     setClippingConfig(DEFAULT_CLIPPING_CONFIG);
-    setVisibleSystems(preset.visibleSystems);
+    setVisibleSystems(mergedSystems);
     setShowAccessories(preset.showAccessories);
-    setXrayMuscles(preset.xrayMuscles);
     setAponeurosisTranslucent(preset.aponeurosisTranslucent);
-    setSelectionFocusMode(preset.selectionFocusMode);
+    setSkeletonGuide(false);
+
+    if (mode === "isolate" && highlightIds.length > 0) {
+      setXrayMuscles(false);
+      setSelectionFocusMode("translucent");
+      setHiddenIds([]);
+      setActiveHighlight(null);
+      setIsolatedIds(highlightIds);
+      setIsolatedGroup({
+        id: `preset:${preset.id}`,
+        label: preset.title,
+        count: highlightIds.length
+      });
+      requestAnimationFrame(() => {
+        viewportRef.current?.focusOnIds(highlightIds);
+      });
+      return;
+    }
+
+    setIsolatedIds(null);
+    setIsolatedGroup(null);
+    setXrayMuscles(preset.xrayMuscles);
+    setSelectionFocusMode("translucent");
     setHiddenIds(hideIds);
     if (highlightIds.length > 0) {
       setActiveHighlight({
@@ -550,10 +595,13 @@ export function App() {
     }
   };
 
-  const handleSelectPreset = (preset: LaahuPreset) => {
+  const handleSelectPreset = (
+    preset: LaahuPreset,
+    mode: "context" | "isolate" = "context"
+  ) => {
     const targetUrl = MODEL_URL_BY_SEX[preset.sex];
     if (preset.sex !== modelSex || modelUrl !== targetUrl) {
-      pendingPresetRef.current = preset;
+      pendingPresetRef.current = { preset, mode };
       setActivePreset(preset);
       setModelSex(preset.sex);
       setSelectedIds([]);
@@ -562,20 +610,27 @@ export function App() {
       setHiddenIds([]);
       setActiveHighlight(null);
       setIsolatedGroup(null);
+      setSkeletonGuide(false);
       setActiveTopic(null);
       setCasePrefixes([]);
       setModelUrl(targetUrl);
       return;
     }
-    applyPresetToCatalog(preset, catalog);
+    applyPresetToCatalog(preset, catalog, mode);
   };
 
-  const applyCaseHighlightToCatalog = (prefixes: string[], targetCatalog: AnatomyNodeMeta[]) => {
+  const applyCaseHighlightToCatalog = (
+    prefixes: string[],
+    targetCatalog: AnatomyNodeMeta[],
+    mode: "context" | "isolate" = "context"
+  ) => {
     setActiveTopic(null);
     setActivePreset(null);
-    setIsolatedIds(null);
     setActiveHighlight(null);
-    setIsolatedGroup(null);
+    setSkeletonGuide(false);
+    setSelectedIds([]);
+    setActiveSelectedId(null);
+
     const lower = prefixes.map((p) => p.toLowerCase());
     const matchedSystems = new Set<AnatomySystem>();
     const matchedIds: string[] = [];
@@ -600,6 +655,7 @@ export function App() {
         matchedIds.push(item.id);
       }
     });
+
     if (matchedSystems.size > 0) {
       setVisibleSystems((prev) => {
         const next = { ...prev };
@@ -609,6 +665,29 @@ export function App() {
         return next;
       });
     }
+
+    if (matchedIds.length > 0) {
+      unhideIds(matchedIds);
+    }
+
+    if (mode === "isolate" && matchedIds.length > 0) {
+      setCasePrefixes([]);
+      setIsolatedIds(matchedIds);
+      setIsolatedGroup({
+        id: "clinical-case",
+        label: "Caso Clínico IA",
+        count: matchedIds.length
+      });
+      setSelectionFocusMode("translucent");
+      requestAnimationFrame(() => {
+        viewportRef.current?.focusOnIds(matchedIds);
+      });
+      return;
+    }
+
+    setIsolatedIds(null);
+    setIsolatedGroup(null);
+    setSelectionFocusMode("translucent");
     setCasePrefixes(prefixes);
     if (matchedIds.length > 0) {
       requestAnimationFrame(() => {
@@ -622,13 +701,13 @@ export function App() {
     const pending = pendingPresetRef.current;
     if (pending) {
       pendingPresetRef.current = null;
-      applyPresetToCatalog(pending, items);
+      applyPresetToCatalog(pending.preset, items, pending.mode);
       return;
     }
     const pendingCase = pendingCasePrefixesRef.current;
     if (pendingCase) {
       pendingCasePrefixesRef.current = null;
-      applyCaseHighlightToCatalog(pendingCase, items);
+      applyCaseHighlightToCatalog(pendingCase.prefixes, items, pendingCase.mode);
     }
   };
 
@@ -643,6 +722,7 @@ export function App() {
     setHiddenIds([]);
     setActiveHighlight(null);
     setIsolatedGroup(null);
+    setSkeletonGuide(false);
     setActiveTopic(null);
     setCasePrefixes([]);
     setMirrorDissection(false);
@@ -661,6 +741,7 @@ export function App() {
     setHiddenIds([]);
     setActiveHighlight(null);
     setIsolatedGroup(null);
+    setSkeletonGuide(false);
     setActiveTopic(null);
     setCasePrefixes([]);
     setMirrorDissection(false);
@@ -812,6 +893,7 @@ export function App() {
     setActiveTopic(null);
     setActiveHighlight(null);
     setIsolatedGroup(null);
+    setSkeletonGuide(false);
     setCasePrefixes([]);
     setVisibleSystems((prev) => ({
       ...prev,
@@ -1250,6 +1332,7 @@ export function App() {
             onStatusChange={setModelStatus}
             redactHoverNames={examActive}
             theme={theme}
+            skeletonGuide={skeletonGuide}
           />
 
           {/* Canto superior esquerdo: botão expandir sidebar ("Modo Foco") + pílulas de filtro PED/Grupo */}
@@ -1339,6 +1422,89 @@ export function App() {
             </div>
           )}
 
+          {/* Banner flutuante de Modo Isolado (Roteiros, Casos IA, Grupo Funcional, PED ou Seleção Isolada) */}
+          {!examActive &&
+            ((isolatedIds && isolatedIds.length > 0) ||
+              (selectedIds.length > 0 && selectionFocusMode === "isolate")) && (
+              <div
+                role="status"
+                className="laahu-panel pointer-events-auto absolute left-1/2 top-3 z-30 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-amber-500/40 px-3 py-1.5 text-xs shadow-xl"
+              >
+                <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.85)]" />
+                <span className="font-semibold text-[var(--laahu-text)]">
+                  Isolando{" "}
+                  {selectedIds.length > 0 && selectionFocusMode === "isolate"
+                    ? `${selectedIds.length} ${selectedIds.length === 1 ? "estrutura" : "estruturas"}`
+                    : `${isolatedIds?.length ?? 0} ${
+                        (isolatedIds?.length ?? 0) === 1 ? "estrutura" : "estruturas"
+                      }`}
+                </span>
+                {(isolatedGroup?.label || activePreset?.title || activeTopic?.title) &&
+                  !(selectedIds.length > 0 && selectionFocusMode === "isolate") && (
+                    <span className="hidden truncate text-[11px] text-[var(--laahu-text-secondary)] sm:inline">
+                      · {isolatedGroup?.label ?? activePreset?.title ?? activeTopic?.title}
+                    </span>
+                  )}
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSkeletonGuide((s) => !s)}
+                    className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                      skeletonGuide
+                        ? "bg-[var(--laahu-accent)] text-[var(--laahu-accent-contrast)]"
+                        : "border border-[var(--laahu-border-strong)] bg-[var(--laahu-surface-bg)] text-[var(--laahu-text)] hover:bg-[var(--laahu-surface-hover)]"
+                    }`}
+                    title="Exibe o esqueleto em baixa opacidade como referência espacial"
+                  >
+                    <Bone className="h-3 w-3" />
+                    {skeletonGuide ? "Esqueleto guia ✓" : "+ Esqueleto guia"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRestoreIsolationView}
+                    className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/35 hover:text-white"
+                    title="Restaurar visão completa do modelo"
+                  >
+                    Restaurar visão
+                  </button>
+                </div>
+              </div>
+            )}
+
+          {/* Banner discreto quando um Caso IA está em modo Contexto */}
+          {!examActive &&
+            casePrefixes.length > 0 &&
+            !activeHighlight &&
+            !(isolatedIds && isolatedIds.length > 0) &&
+            !(selectedIds.length > 0 && selectionFocusMode === "isolate") && (
+              <div
+                role="status"
+                className="laahu-panel pointer-events-auto absolute left-1/2 top-3 z-30 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-2xl border border-amber-500/40 px-3 py-1.5 text-xs shadow-xl"
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <span className="truncate font-semibold text-[var(--laahu-text)]">
+                  Caso Clínico IA (no contexto)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => applyCaseHighlightToCatalog(casePrefixes, catalog, "isolate")}
+                  className="flex shrink-0 items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/35 hover:text-white"
+                  title="Isolar exclusivamente as estruturas deste caso"
+                >
+                  <Focus className="h-3 w-3" />
+                  Isolar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCasePrefixes([])}
+                  className="shrink-0 rounded-full bg-[var(--laahu-surface-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--laahu-text-secondary)] transition hover:bg-[var(--laahu-surface-hover)] hover:text-[var(--laahu-text)]"
+                >
+                  Limpar
+                </button>
+              </div>
+            )}
+
           {/* Aviso discreto do destaque ativo (Roteiro LAAHU, neurovascular ou grupo funcional) */}
           {activeHighlight && !examActive && (
             <div
@@ -1360,10 +1526,32 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => {
+                    const ids = activeHighlight.ids;
+                    const label = activeHighlight.label;
+                    const id = activeHighlight.id;
+                    enableSystemsForIds(ids);
+                    unhideIds(ids);
+                    setActiveHighlight(null);
+                    setIsolatedIds(ids);
+                    setIsolatedGroup({ id, label, count: ids.length });
+                    setSkeletonGuide(false);
+                    requestAnimationFrame(() => {
+                      viewportRef.current?.focusOnIds(ids);
+                    });
+                  }}
+                  className="ml-auto flex shrink-0 items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/35 hover:text-white"
+                  title="Isolar apenas estas estruturas no 3D"
+                >
+                  <Focus className="h-3 w-3" />
+                  Isolar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
                     setActivePreset(null);
                     handleClearHighlight();
                   }}
-                  className="ml-auto shrink-0 rounded-full bg-fuchsia-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-fuchsia-200 transition hover:bg-fuchsia-500/35 hover:text-white"
+                  className="shrink-0 rounded-full bg-fuchsia-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-fuchsia-200 transition hover:bg-fuchsia-500/35 hover:text-white"
                   title="Limpar destaque"
                 >
                   Limpar
@@ -1449,9 +1637,9 @@ export function App() {
         open={caseModalOpen}
         catalog={catalog}
         onClose={() => setCaseModalOpen(false)}
-        onHighlightStructures={(prefixes, suggestedSex) => {
+        onHighlightStructures={(prefixes, mode, suggestedSex) => {
           if (suggestedSex && suggestedSex !== modelSex) {
-            pendingCasePrefixesRef.current = prefixes;
+            pendingCasePrefixesRef.current = { prefixes, mode };
             pendingPresetRef.current = null;
             setActivePreset(null);
             setModelSex(suggestedSex);
@@ -1461,11 +1649,12 @@ export function App() {
             setHiddenIds([]);
             setActiveHighlight(null);
             setIsolatedGroup(null);
+            setSkeletonGuide(false);
             setActiveTopic(null);
             setModelUrl(MODEL_URL_BY_SEX[suggestedSex]);
             return;
           }
-          applyCaseHighlightToCatalog(prefixes, catalog);
+          applyCaseHighlightToCatalog(prefixes, catalog, mode);
         }}
       />
 

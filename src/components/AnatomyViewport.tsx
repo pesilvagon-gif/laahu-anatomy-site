@@ -65,6 +65,8 @@ interface AnatomyViewportProps {
   redactHoverNames?: boolean;
   /** Tema visual ativo (sincroniza fundo da cena e grade de chão). */
   theme?: "dark" | "light";
+  /** Exibe o esqueleto em baixa opacidade (~0.18) como guia espacial durante o modo Isolar. */
+  skeletonGuide?: boolean;
 }
 
 const VALID_SYSTEMS = new Set<AnatomySystem>([
@@ -983,7 +985,8 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
       onCatalogLoaded,
       onStatusChange,
       redactHoverNames = false,
-      theme = "dark"
+      theme = "dark",
+      skeletonGuide = false
     }: AnatomyViewportProps,
     ref
   ) {
@@ -1798,14 +1801,17 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
     const selectedSet = new Set(selectedIds);
     const hasSelection = selectedSet.size > 0;
     const isIsolatingSelection = hasSelection && selectionFocusMode === "isolate";
-    const isTranslucentFocus = hasSelection && selectionFocusMode === "translucent";
 
     const topicIsolatedSet = !isIsolatingSelection && isolatedIds ? new Set(isolatedIds) : null;
+    const isIsolatedAny = isIsolatingSelection || topicIsolatedSet !== null;
     const hiddenSet = new Set(hiddenIds);
     const highlightedSet = new Set(highlightedIds);
     const hasHighlight = highlightedSet.size > 0;
     const lowerPrefixes = highlightedPrefixes.map((p) => p.toLowerCase());
     const hasCaseHighlight = lowerPrefixes.length > 0;
+    const isTranslucentFocus = hasSelection && selectionFocusMode === "translucent";
+    const isContextHighlightGhost =
+      (hasHighlight || hasCaseHighlight) && selectionFocusMode === "translucent";
 
     const getGhostMaterial = (
       rest: THREE.Material | THREE.Material[],
@@ -1857,7 +1863,7 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
       return Array.isArray(orig) ? orig.map(mapOne) : mapOne(orig);
     };
 
-    if (!xrayMuscles && !isTranslucentFocus) {
+    if (!xrayMuscles && !isTranslucentFocus && !isContextHighlightGhost && !skeletonGuide) {
       disposeGhostCache();
     }
 
@@ -1868,14 +1874,51 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
 
       const isSelected = selectedSet.has(id);
       const isHighlighted = highlightedSet.has(id);
+      const isCaseMatch =
+        hasCaseHighlight &&
+        lowerPrefixes.some((p) => {
+          const ptNorm = normalizeSearchText(
+            getDisplayNamePtBr(meta.name, {
+              side: meta.side,
+              includeSide: false,
+              fallbackName: meta.anatomical_name
+            })
+          );
+          return (
+            meta.id.toLowerCase() === p ||
+            meta.name.toLowerCase().includes(p) ||
+            meta.anatomical_name.toLowerCase().includes(p) ||
+            meta.group.toLowerCase().includes(p) ||
+            ptNorm.includes(normalizeSearchText(p))
+          );
+        });
+      const isTarget = isSelected || isHighlighted || isCaseMatch;
       const sysVisible = visibleSystems[meta.system] ?? false;
       const accessoryFiltered =
-        !showAccessories && meta.accessory && !isSelected && topicIsolatedSet === null;
+        !showAccessories && meta.accessory && !isTarget && topicIsolatedSet === null;
       const isHidden = hiddenSet.has(id);
       const isMirrorHidden =
-        mirrorDissection && !isSelected && !isHighlighted && isLeftSuperficialMuscle(meta);
+        mirrorDissection && !isTarget && isLeftSuperficialMuscle(meta);
       const isolatedOutBySelection = isIsolatingSelection && !isSelected;
       const isolatedOutByTopic = topicIsolatedSet !== null && !topicIsolatedSet.has(id) && !isSelected;
+      const isSkeletonGuideMesh =
+        skeletonGuide &&
+        isIsolatedAny &&
+        meta.system === "Skeletal" &&
+        !isSelected &&
+        !(topicIsolatedSet && topicIsolatedSet.has(id));
+
+      if (isSkeletonGuideMesh) {
+        mesh.visible = !isHidden;
+        if (mesh.visible) {
+          mesh.material = getGhostMaterial(restMat, 0.18, false);
+          mesh.renderOrder = 1;
+        } else {
+          mesh.material = restMat;
+          mesh.renderOrder = 0;
+        }
+        return;
+      }
 
       mesh.visible =
         sysVisible &&
@@ -1944,24 +1987,7 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
         return;
       }
 
-      if (
-        hasCaseHighlight &&
-        lowerPrefixes.some((p) => {
-          const ptNorm = normalizeSearchText(
-            getDisplayNamePtBr(meta.name, {
-              side: meta.side,
-              includeSide: false,
-              fallbackName: meta.anatomical_name
-            })
-          );
-          return (
-            meta.name.toLowerCase().includes(p) ||
-            meta.anatomical_name.toLowerCase().includes(p) ||
-            meta.group.toLowerCase().includes(p) ||
-            ptNorm.includes(normalizeSearchText(p))
-          );
-        })
-      ) {
+      if (isCaseMatch) {
         const restList = Array.isArray(restMat) ? restMat : [restMat];
         const caseClones = restList.map((m) => {
           const c =
@@ -1986,6 +2012,16 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
       if (xrayMuscles && meta.system === "Muscular") {
         mesh.material = getGhostMaterial(restMat, 0.15, hasTendon);
         mesh.renderOrder = 2;
+      } else if (
+        isContextHighlightGhost &&
+        (meta.system === "Muscular" || meta.system === "Visceral" || meta.system === "Lymphoid")
+      ) {
+        mesh.material = getGhostMaterial(
+          restMat,
+          meta.system === "Muscular" ? 0.18 : 0.24,
+          hasTendon
+        );
+        mesh.renderOrder = 1;
       } else if (isTranslucentFocus && meta.system === "Muscular") {
         mesh.material = getGhostMaterial(restMat, 0.28, hasTendon);
         mesh.renderOrder = 1;
@@ -2026,7 +2062,8 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
     selectionFocusMode,
     seeThroughSelected,
     mirrorDissection,
-    aponeurosisTranslucent
+    aponeurosisTranslucent,
+    skeletonGuide
   ]);
 
   useEffect(() => {
