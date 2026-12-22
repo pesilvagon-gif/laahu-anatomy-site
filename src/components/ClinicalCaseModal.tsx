@@ -103,11 +103,19 @@ export function ClinicalCaseModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm md:p-4">
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="casos-ia-title"
+        className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl"
+      >
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3 md:px-5 md:py-3.5">
           <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-cyan-400" />
-            <h2 className="laahu-serif text-base font-semibold text-white md:text-lg">
+            <h2
+              id="casos-ia-title"
+              className="laahu-serif text-base font-semibold text-white md:text-lg"
+            >
               Casos IA — Leitor Anatomoclínico (LAAHU)
             </h2>
           </div>

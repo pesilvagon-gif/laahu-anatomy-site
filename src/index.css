@@ -136,6 +136,7 @@
 [data-theme="dark"] .bg-slate-950\/70,
 [data-theme="dark"] .bg-slate-950\/65,
 [data-theme="dark"] .bg-slate-950\/60,
+[data-theme="dark"] .bg-slate-950\/55,
 [data-theme="dark"] .bg-slate-950\/50,
 [data-theme="dark"] .bg-slate-950\/45 {
   background-color: rgba(17, 12, 13, 0.78);
@@ -188,6 +189,7 @@
 [data-theme="light"] .bg-slate-950\/70,
 [data-theme="light"] .bg-slate-950\/65,
 [data-theme="light"] .bg-slate-950\/60,
+[data-theme="light"] .bg-slate-950\/55,
 [data-theme="light"] .bg-slate-950\/50,
 [data-theme="light"] .bg-slate-950\/45 {
   background-color: rgba(241, 233, 221, 0.78);
@@ -275,8 +277,9 @@
 
 [data-theme="light"] .text-amber-300,
 [data-theme="light"] .text-amber-200,
+[data-theme="light"] .text-amber-100,
 [data-theme="light"] .text-amber-100\/90 {
-  color: #8a5614;
+  color: #7c470b;
 }
 
 [data-theme="light"] .text-rose-300,
@@ -343,4 +346,13 @@
 
 .animate-sheet-up {
   animation: sheetUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

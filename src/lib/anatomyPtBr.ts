@@ -99,6 +99,18 @@ export function extractLateralityPtBr(
 // Chaves sem sufixo de lateralidade (-l/-r), em minúsculas com hífen.
 // ============================================================================
 const EXACT_ANATOMY_PT_BR: Record<string, string> = {
+  // --- Correções de concordância e ordem sintática anatômica ---
+  "obliquus-inferior-capitis-muscle": "Músculo oblíquo inferior da cabeça",
+  "obliquus-superior-capitis-muscle": "Músculo oblíquo superior da cabeça",
+  "rectus-anterior-capitis-muscle": "Músculo reto anterior da cabeça",
+  "rectus-lateralis-capitis-muscle": "Músculo reto lateral da cabeça",
+  "rectus-posterior-major-capitis-muscle": "Músculo reto posterior maior da cabeça",
+  "rectus-posterior-minor-capitis-muscle": "Músculo reto posterior menor da cabeça",
+  "ary-epiglottic-part-of-oblique-arytenoid-muscle": "Parte ariepiglótica do músculo aritenóideo oblíquo",
+  "thyro-epiglottic-part-of-thyro-arytenoid-muscle": "Parte tireoepiglótica do músculo tireoaritenóideo",
+  "inferior-oblique-muscle": "Músculo oblíquo inferior",
+  "superior-oblique-muscle": "Músculo oblíquo superior",
+
   // --- Esqueleto (Ossos, Cartilagens, Dentes) ---
   "atlas-c1": "Atlas (C1)",
   "axis-c2": "Áxis (C2)",

@@ -131,10 +131,17 @@ export function PedSidebar({
     return catalog.map((item) => {
       const { entry } = lookupMuscleAnatomy(item.name, item.anatomical_name);
       const label = getDisplayLabel(item);
+      const baseLabel = getDisplayNamePtBr(item.name, {
+        side: item.side,
+        includeSide: false,
+        fallbackName: item.anatomical_name
+      });
+      const sideTag =
+        item.side === "R" ? "(Dir.)" : item.side === "L" ? "(Esq.)" : null;
       const searchIndex = normalizeSearchText(
         `${label} ${entry?.latinName ?? ""} ${item.anatomical_name} ${item.latin_name} ${item.name} ${item.kind_pt} ${translateRegionPtBr(item.region)} ${translateSystemPtBr(item.system)}`
       );
-      return { item, label, searchIndex };
+      return { item, label, baseLabel, sideTag, searchIndex };
     });
   }, [catalog]);
 
@@ -339,7 +346,9 @@ export function PedSidebar({
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 Encontrados: {searchResults.length}
               </p>
-              <span className="text-[10px] text-slate-500">Shift+clique p/ somar</span>
+              <span className="hidden text-[10px] text-slate-500 md:inline">
+                Shift+clique p/ somar
+              </span>
             </div>
             {searchResults.length === 0 && (
               <p className="px-1 py-4 text-xs text-slate-500">
@@ -348,7 +357,7 @@ export function PedSidebar({
                   : "Nenhuma estrutura encontrada."}
               </p>
             )}
-            {searchResults.slice(0, 250).map(({ item, label }) => {
+            {searchResults.slice(0, 250).map(({ item, baseLabel, sideTag }) => {
               const isSel = selectedSet.has(item.id);
               const isAct = activeSelectedId === item.id;
               return (
@@ -356,7 +365,7 @@ export function PedSidebar({
                   key={item.id}
                   type="button"
                   onClick={(e) => handleRowClick(e, item)}
-                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                  className={`flex w-full items-center justify-between gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
                     isAct
                       ? "bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/50"
                       : isSel
@@ -364,8 +373,15 @@ export function PedSidebar({
                       : "text-slate-200 hover:bg-slate-800"
                   }`}
                 >
-                  <span className="truncate font-medium">{label}</span>
-                  <span className="ml-2 shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-cyan-300">
+                  <span className="flex min-w-0 flex-1 items-center gap-1">
+                    <span className="truncate font-medium">{baseLabel}</span>
+                    {sideTag && (
+                      <span className="shrink-0 text-[10.5px] font-semibold opacity-75">
+                        {sideTag}
+                      </span>
+                    )}
+                  </span>
+                  <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-cyan-300">
                     {SYS_SHORT[item.system]}
                   </span>
                 </button>
@@ -438,7 +454,7 @@ export function PedSidebar({
                 </div>
 
                 <div className="space-y-0.5 rounded-xl border border-slate-800 bg-slate-950/60 p-1.5">
-                  {fullCatalogList.map(({ item, label }) => {
+                  {fullCatalogList.map(({ item, baseLabel, sideTag }) => {
                     const isSel = selectedSet.has(item.id);
                     const isAct = activeSelectedId === item.id;
                     return (
@@ -446,7 +462,7 @@ export function PedSidebar({
                         key={item.id}
                         type="button"
                         onClick={(e) => handleRowClick(e, item)}
-                        className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition ${
+                        className={`flex w-full items-center justify-between gap-1.5 rounded-md px-2 py-1.5 text-left text-xs transition ${
                           isAct
                             ? "bg-cyan-500/25 text-cyan-100"
                             : isSel
@@ -454,8 +470,15 @@ export function PedSidebar({
                             : "text-slate-300 hover:bg-slate-800/70"
                         }`}
                       >
-                        <span className="truncate">{label}</span>
-                        <span className="ml-1.5 shrink-0 text-[10px] text-slate-500">
+                        <span className="flex min-w-0 flex-1 items-center gap-1">
+                          <span className="truncate">{baseLabel}</span>
+                          {sideTag && (
+                            <span className="shrink-0 text-[10.5px] opacity-75">
+                              {sideTag}
+                            </span>
+                          )}
+                        </span>
+                        <span className="shrink-0 text-[10px] text-slate-500">
                           {SYS_SHORT[item.system]}
                         </span>
                       </button>

@@ -211,9 +211,10 @@ export function Tools3DMenu({
       )}
 
       {/* Barra flutuante compacta (Dock Inferior Central) */}
-      <div className="laahu-panel pointer-events-auto flex max-w-[calc(100vw-1rem)] items-center gap-1 overflow-x-auto whitespace-nowrap rounded-2xl border px-2 py-1.5">
+      <div className="laahu-panel no-scrollbar pointer-events-auto flex max-w-[calc(100vw-1rem)] items-center gap-1 overflow-x-auto whitespace-nowrap rounded-2xl border px-2 py-1.5">
         <button
           type="button"
+          aria-pressed={peelMode}
           onClick={onTogglePeelMode}
           title="Modo Bisturi: clique em qualquer estrutura para ocultá-la por camadas"
           className={`flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold transition ${
@@ -254,6 +255,7 @@ export function Tools3DMenu({
 
         <button
           type="button"
+          aria-pressed={mirrorDissection}
           onClick={onToggleMirrorDissection}
           title={`Dissecação em Espelho: oculta a camada superficial esquerda (${mirrorHiddenCount} músculos)`}
           className={`flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold transition ${
@@ -263,11 +265,12 @@ export function Tools3DMenu({
           }`}
         >
           <FlipHorizontal2 className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Espelho</span>
+          <span>Espelho</span>
         </button>
 
         <button
           type="button"
+          aria-pressed={clippingOpen || activeClippingCount > 0}
           onClick={() => setClippingOpen((v) => !v)}
           title="Planos de Corte Anatômico (Sagital, Coronal, Axial)"
           className={`flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold transition ${
@@ -287,6 +290,7 @@ export function Tools3DMenu({
 
         <button
           type="button"
+          aria-pressed={aponeurosisTranslucent}
           onClick={onToggleAponeurosisTranslucent}
           title="Aponeurose Translúcida: revela o reto do abdome sob a bainha aponeurótica"
           className={`flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold transition ${
@@ -296,11 +300,12 @@ export function Tools3DMenu({
           }`}
         >
           <Sparkles className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">Aponeurose</span>
+          <span>Aponeurose</span>
         </button>
 
         <button
           type="button"
+          aria-pressed={xrayMuscles}
           onClick={onToggleXrayMuscles}
           title="Raio-X Muscular: deixa a camada muscular semitransparente"
           className={`flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold transition ${
@@ -315,6 +320,7 @@ export function Tools3DMenu({
 
         <button
           type="button"
+          aria-pressed={showAccessories}
           onClick={onToggleShowAccessories}
           title="Mostrar/ocultar fáscias, bursas, bainhas tendíneas e ligamentos"
           className={`flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold transition ${
@@ -324,7 +330,7 @@ export function Tools3DMenu({
           }`}
         >
           <Layers className="h-3.5 w-3.5" />
-          <span className="hidden lg:inline">Fáscias</span>
+          <span>Fáscias</span>
         </button>
 
         <div className="mx-0.5 h-5 w-px shrink-0 bg-[var(--laahu-border-strong)]" />

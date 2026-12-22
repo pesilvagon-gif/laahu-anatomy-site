@@ -125,51 +125,58 @@ export async function analyzeClinicalCase(
     if (direct) return direct;
   }
 
-  // 2. Chama o endpoint serverless da Vercel (cache + cascata Groq → OpenRouter Free → Gemini)
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 14000);
-  try {
-    const res = await fetch("/api/analisar-caso", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ texto: trimmed.slice(0, 2500) }),
-      signal: controller.signal
-    });
+  // 2. Chama o endpoint serverless da Vercel (pula no Vite dev local porta 5173 sem backend serverless)
+  const isPlainViteDev =
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") &&
+    window.location.port === "5173";
 
-    if (res.ok) {
-      const data = (await res.json()) as Partial<ClinicalCaseAnalysis> & {
-        fallbackOffline?: boolean;
-      };
-      if (
-        !data.fallbackOffline &&
-        data.sintese &&
-        Array.isArray(data.estruturasRelacionadas) &&
-        data.estruturasRelacionadas.length > 0
-      ) {
-        return normalizeStructuresWithCatalog(
-          {
-            sintese: data.sintese,
-            pontosChave: Array.isArray(data.pontosChave) ? data.pontosChave : [],
-            estruturasRelacionadas: data.estruturasRelacionadas,
-            hipotesesAnatomoclinicas: Array.isArray(data.hipotesesAnatomoclinicas)
-              ? data.hipotesesAnatomoclinicas
-              : [],
-            correlacaoAnatomoclinica: data.correlacaoAnatomoclinica ?? "",
-            origem: data.origem === "cache" ? "cache" : "online",
-            provedor: data.provedor,
-            sexoSugerido:
-              data.sexoSugerido === "female" || data.sexoSugerido === "male"
-                ? data.sexoSugerido
-                : undefined
-          },
-          catalog
-        );
+  if (!isPlainViteDev) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 14000);
+    try {
+      const res = await fetch("/api/analisar-caso", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ texto: trimmed.slice(0, 2500) }),
+        signal: controller.signal
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as Partial<ClinicalCaseAnalysis> & {
+          fallbackOffline?: boolean;
+        };
+        if (
+          !data.fallbackOffline &&
+          data.sintese &&
+          Array.isArray(data.estruturasRelacionadas) &&
+          data.estruturasRelacionadas.length > 0
+        ) {
+          return normalizeStructuresWithCatalog(
+            {
+              sintese: data.sintese,
+              pontosChave: Array.isArray(data.pontosChave) ? data.pontosChave : [],
+              estruturasRelacionadas: data.estruturasRelacionadas,
+              hipotesesAnatomoclinicas: Array.isArray(data.hipotesesAnatomoclinicas)
+                ? data.hipotesesAnatomoclinicas
+                : [],
+              correlacaoAnatomoclinica: data.correlacaoAnatomoclinica ?? "",
+              origem: data.origem === "cache" ? "cache" : "online",
+              provedor: data.provedor,
+              sexoSugerido:
+                data.sexoSugerido === "female" || data.sexoSugerido === "male"
+                  ? data.sexoSugerido
+                  : undefined
+            },
+            catalog
+          );
+        }
       }
+    } catch {
+      // Fallback transparente para o motor offline de alta precisão
+    } finally {
+      clearTimeout(timer);
     }
-  } catch {
-    // Fallback transparente para o motor offline de alta precisão
-  } finally {
-    clearTimeout(timer);
   }
 
   // 3. Fallback transparente: motor clínico offline de alta precisão (zero erro técnico para o aluno)

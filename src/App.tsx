@@ -1050,10 +1050,10 @@ export function App() {
 
   return (
     <div className="flex h-screen w-screen flex-col bg-[var(--laahu-app-bg)] text-[var(--laahu-text)]">
-      {/* Barra Superior em 3 Zonas: Marca/Sexo | Camadas Anatômicas | Estudo & Tema */}
-      <header className="laahu-panel z-30 flex h-14 shrink-0 items-center justify-between gap-2 overflow-x-auto whitespace-nowrap border-b px-2.5 md:px-4">
-        {/* Zona Esquerda: Logo Oficial LAAHU + Título + Seletor Masc/Fem */}
-        <div className="flex shrink-0 items-center gap-2">
+      {/* Barra Superior em 3 Zonas: Marca fixa à esquerda + Controles roláveis no mobile */}
+      <header className="laahu-panel z-30 flex h-14 shrink-0 items-center gap-2 border-b px-2.5 md:px-4">
+        {/* Zona Esquerda Fixa (nunca sai da tela ao rolar no mobile): Menu + Brasão + Título */}
+        <div className="flex shrink-0 items-center gap-2 border-r border-[var(--laahu-border)] pr-2 md:border-r-0 md:pr-0">
           <button
             type="button"
             onClick={() => setMobileSidebarOpen(true)}
@@ -1070,19 +1070,22 @@ export function App() {
           />
 
           <div className="min-w-0">
-            <h1 className="laahu-serif text-sm font-bold leading-tight tracking-tight text-[var(--laahu-text)] md:text-base">
+            <h1 className="laahu-serif whitespace-nowrap text-sm font-bold leading-tight tracking-tight text-[var(--laahu-text)] md:text-base">
               LAAHU <span className="hidden font-sans text-xs font-semibold text-[var(--laahu-text-secondary)] sm:inline">Anatomia 3D</span>
             </h1>
-            <p className="hidden text-[10.5px] leading-tight text-[var(--laahu-text-secondary)] lg:block">
+            <p className="hidden whitespace-nowrap text-[10.5px] leading-tight text-[var(--laahu-text-secondary)] lg:block">
               {examActive
                 ? "Modo Prova Prática · Alfinete"
                 : `${modelStatus.label} ${catalog.length > 0 ? `· ${catalog.length} estruturas` : ""}`}
             </p>
           </div>
+        </div>
 
+        {/* Faixa de controles (Masc/Fem, Camadas, Ações) com rolagem horizontal limpa no mobile */}
+        <div className="no-scrollbar flex min-w-0 flex-1 items-center justify-between gap-2 overflow-x-auto whitespace-nowrap">
           {!examActive && (
             <div
-              className="ml-1 flex items-center rounded-xl border border-[var(--laahu-border)] bg-[var(--laahu-surface-bg)] p-0.5"
+              className="flex shrink-0 items-center rounded-xl border border-[var(--laahu-border)] bg-[var(--laahu-surface-bg)] p-0.5"
               role="group"
               aria-label="Selecionar modelo anatômico por sexo"
             >
@@ -1112,7 +1115,6 @@ export function App() {
               </button>
             </div>
           )}
-        </div>
 
         {examActive ? (
           <div className="flex shrink-0 items-center gap-1.5">
@@ -1285,6 +1287,7 @@ export function App() {
             </div>
           </>
         )}
+        </div>
       </header>
 
       {/* Corpo Principal */}
@@ -1605,7 +1608,7 @@ export function App() {
           {/* Overlay de carregamento do GLB Draco com brasão oficial da LAAHU e progresso real (% / MB) */}
           {modelStatus.loading && (
             <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[var(--laahu-app-bg)]/75 p-4 backdrop-blur-xs">
-              <div className="laahu-panel flex w-full max-w-xs flex-col items-center rounded-2xl border p-6 text-center">
+              <div className="laahu-panel flex w-full max-w-sm flex-col items-center rounded-2xl border p-6 text-center">
                 <img
                   src="/logo-laahu.png"
                   alt="Brasão LAAHU"
@@ -1615,7 +1618,7 @@ export function App() {
                   LAAHU Anatomia 3D
                 </p>
                 <div className="mt-3 flex w-full items-center justify-between gap-2 text-xs font-semibold">
-                  <span className="truncate text-[var(--laahu-accent)]">{modelStatus.label}</span>
+                  <span className="text-left text-[var(--laahu-accent)]">{modelStatus.label}</span>
                   <span className="shrink-0 font-mono text-[var(--laahu-gold)]">
                     {modelStatus.progress ?? 0}%
                   </span>

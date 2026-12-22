@@ -1764,6 +1764,12 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
             ? obj.parent.name
             : obj.name) || `Structure_${catalog.length + 1}`;
 
+        // Descarta malhas placeholder/artefato presentes no GLB (ex.: x-l, x-r)
+        if (/^x[-._](l|r)$/i.test(rawName.trim())) {
+          obj.visible = false;
+          return;
+        }
+
         let uniqueId = rawName;
         let dup = 2;
         while (usedIds.has(uniqueId)) {
@@ -1862,7 +1868,7 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
         const mbTotal = (evt.total / (1024 * 1024)).toFixed(1);
         onStatusChange({
           mode: "glb",
-          label: `${loadingPrefix}: ${pct}% (${mbLoaded}/${mbTotal} MB)`,
+          label: `${loadingPrefix} (${mbLoaded}/${mbTotal} MB)`,
           loading: true,
           progress: pct
         });

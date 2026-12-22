@@ -174,7 +174,7 @@ export function StructureInspector({
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center p-2 lg:absolute lg:inset-x-auto lg:bottom-auto lg:right-4 lg:top-4 lg:z-20 lg:p-0">
       <aside
         aria-label="Painel de inspeção anatômica"
-        className="laahu-panel animate-sheet-up lg:animate-panel-in pointer-events-auto flex max-h-[44vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border lg:max-h-[calc(100vh-5.5rem)] lg:w-[372px]"
+        className="laahu-panel animate-sheet-up lg:animate-panel-in pointer-events-auto flex max-h-[44vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border lg:max-h-[calc(100vh-8.5rem)] lg:w-[372px]"
       >
         {/* Barra de topo do card: contagem / modo multi-seleção + minimizar / fechar */}
         <div className="flex shrink-0 items-center justify-between border-b border-slate-800/90 bg-slate-950/45 px-3.5 py-2">
@@ -346,56 +346,75 @@ export function StructureInspector({
             {/* Corpo rolável da ficha anatômica */}
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 space-y-3.5">
               <div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                      laterality.code === "R"
-                        ? "bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/30"
-                        : laterality.code === "L"
-                        ? "bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/30"
-                        : "bg-slate-800 text-slate-300 ring-1 ring-slate-700"
-                    }`}
-                  >
-                    {laterality.badgePt}
-                  </span>
-
-                  <span className="rounded-md bg-slate-800/90 px-2 py-0.5 text-[10px] font-medium text-slate-300">
-                    {translateSystemPtBr(activeItem.system)}
-                  </span>
-
-                  {activeItem.region && (
-                    <span className="rounded-md bg-slate-800/60 px-2 py-0.5 text-[10px] text-slate-400">
-                      {translateRegionPtBr(activeItem.region)}
-                    </span>
-                  )}
-                </div>
-
-                {hideName ? (
+                {hideName && !hiddenField ? (
                   <>
-                    <h3 className="mt-2 text-[17px] font-bold leading-snug text-white">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-md bg-[var(--laahu-accent-soft)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--laahu-accent)]">
+                        Questão em andamento
+                      </span>
+                    </div>
+                    <h3 className="laahu-serif mt-2 text-lg font-semibold leading-snug text-[var(--laahu-text)]">
                       Estrutura em avaliação
                     </h3>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
-                      Nome, termo em latim e identificador ocultos durante a questão.
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--laahu-text-secondary)]">
+                      Observe a estrutura destacada no modelo 3D e escolha a alternativa correta. A
+                      ficha anatômica completa será revelada após responder.
                     </p>
                   </>
                 ) : (
                   <>
-                    <h3 className="laahu-serif mt-2 text-xl font-semibold leading-snug text-white">
-                      {displayNamePt}
-                    </h3>
-
-                    <p className="mt-0.5 text-xs italic text-slate-400">
-                      {displayLatin ? `${displayLatin} · ` : ""}
-                      <span className="not-italic font-mono text-[10.5px] text-slate-500">
-                        {activeItem.name}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                          laterality.code === "R"
+                            ? "bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/30"
+                            : laterality.code === "L"
+                            ? "bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/30"
+                            : "bg-slate-800 text-slate-300 ring-1 ring-slate-700"
+                        }`}
+                      >
+                        {laterality.badgePt}
                       </span>
-                    </p>
+
+                      <span className="rounded-md bg-slate-800/90 px-2 py-0.5 text-[10px] font-medium text-slate-300">
+                        {translateSystemPtBr(activeItem.system)}
+                      </span>
+
+                      {activeItem.region && (
+                        <span className="rounded-md bg-slate-800/60 px-2 py-0.5 text-[10px] text-slate-400">
+                          {translateRegionPtBr(activeItem.region)}
+                        </span>
+                      )}
+                    </div>
+
+                    {hideName ? (
+                      <>
+                        <h3 className="mt-2 text-[17px] font-bold leading-snug text-white">
+                          Estrutura em avaliação
+                        </h3>
+                        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+                          Nome, termo em latim e identificador ocultos durante a questão.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <h3 className="laahu-serif mt-2 text-xl font-semibold leading-snug text-white">
+                          {displayNamePt}
+                        </h3>
+
+                        <p className="mt-0.5 text-xs italic text-slate-400">
+                          {displayLatin ? `${displayLatin} · ` : ""}
+                          <span className="not-italic font-mono text-[10.5px] text-slate-500">
+                            {activeItem.name}
+                          </span>
+                        </p>
+                      </>
+                    )}
                   </>
                 )}
               </div>
 
-              {visceraEntry ? (
+              {hideName && !hiddenField ? null : visceraEntry ? (
                 <dl className="space-y-2.5 border-t border-slate-800/90 pt-3 text-xs">
                   {visceraLookup.substructureNote && (
                     <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/[0.07] px-2.5 py-1.5 text-[10.5px] leading-snug text-cyan-200">
@@ -580,11 +599,11 @@ export function StructureInspector({
                     </dd>
                   </div>
 
-                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/[0.07] p-2.5">
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/[0.08] p-2.5">
                     <dt className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
                       Lesão Clássica (Correlação Clínica)
                     </dt>
-                    <dd className="mt-1 leading-relaxed text-amber-100">
+                    <dd className="mt-1 leading-relaxed text-[var(--laahu-text)]">
                       {nerveEntry.lesaoClassica}
                     </dd>
                   </div>
@@ -790,7 +809,7 @@ export function StructureInspector({
                       <p className="font-medium text-slate-200">
                         Ficha detalhada ainda não cadastrada para esta estrutura
                       </p>
-                      {activeItem.action && activeItem.action !== "—" && (
+                      {!hideName && activeItem.action && activeItem.action !== "—" && (
                         <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
                           {activeItem.action}
                         </p>
@@ -803,7 +822,7 @@ export function StructureInspector({
 
             {/* Rodapé compacto de ações rápidas */}
             {!lockSelectionControls && (
-              <div className="grid shrink-0 grid-cols-3 gap-1.5 border-t border-slate-800/90 bg-slate-950/55 px-3.5 py-2.5">
+              <div className="grid shrink-0 grid-cols-3 gap-1.5 border-t border-[var(--laahu-border)] bg-[var(--laahu-surface-bg)] px-3.5 py-2.5">
               <button
                 type="button"
                 onClick={onFocusCamera}
