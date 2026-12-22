@@ -4,11 +4,8 @@ import type {
   AnatomySystem,
   MuscleAnatomyEntry
 } from "../../types/anatomy";
-import {
-  extractLaterality,
-  formatFallbackStructureName,
-  lookupMuscleAnatomy
-} from "../../data/muscleAnatomy";
+import { lookupMuscleAnatomy } from "../../data/muscleAnatomy";
+import { getDisplayNamePtBr } from "../../lib/anatomyPtBr";
 import { foldAnatomyText } from "../../data/neurovascular";
 import type {
   AdvancedField,
@@ -134,12 +131,11 @@ export function matchesExamRegion(
 
 /** Nome em português exibido nas alternativas, no feedback e no resumo. */
 export function getStructureDisplayLabel(item: AnatomyNodeMeta): string {
-  const { entry } = lookupMuscleAnatomy(item.name, item.anatomical_name);
-  const base =
-    entry?.namePt ??
-    formatFallbackStructureName(item.anatomical_name || item.name);
-  const laterality = extractLaterality(item.name, item.side);
-  return laterality.code === "C" ? base : `${base} (${laterality.shortPt})`;
+  return getDisplayNamePtBr(item.name, {
+    side: item.side,
+    includeSide: true,
+    fallbackName: item.anatomical_name
+  });
 }
 
 function shuffle<T>(input: readonly T[]): T[] {

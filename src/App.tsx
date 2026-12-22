@@ -38,6 +38,7 @@ import {
 } from "./data/functionalGroups";
 import { resolveNeurovascularTarget } from "./data/neurovascular";
 import { isLeftSuperficialMuscle } from "./data/superficialMuscles";
+import { getDisplayNamePtBr, normalizeSearchText } from "./lib/anatomyPtBr";
 import {
   parseShareHash,
   serializeShareHash,
@@ -769,7 +770,20 @@ export function App() {
     const set = new Set(isolatedIds);
     return catalog
       .filter((c) => set.has(c.id))
-      .sort((a, b) => a.anatomical_name.localeCompare(b.anatomical_name));
+      .sort((a, b) =>
+        getDisplayNamePtBr(a.name, {
+          side: a.side,
+          includeSide: true,
+          fallbackName: a.anatomical_name
+        }).localeCompare(
+          getDisplayNamePtBr(b.name, {
+            side: b.side,
+            includeSide: true,
+            fallbackName: b.anatomical_name
+          }),
+          "pt-BR"
+        )
+      );
   }, [catalog, isolatedIds]);
 
   return (
@@ -1263,11 +1277,19 @@ export function App() {
           const lower = prefixes.map((p) => p.toLowerCase());
           const matchedSystems = new Set<AnatomySystem>();
           catalog.forEach((item) => {
+            const ptNorm = normalizeSearchText(
+              getDisplayNamePtBr(item.name, {
+                side: item.side,
+                includeSide: false,
+                fallbackName: item.anatomical_name
+              })
+            );
             if (
               lower.some(
                 (p) =>
                   item.name.toLowerCase().includes(p) ||
-                  item.anatomical_name.toLowerCase().includes(p)
+                  item.anatomical_name.toLowerCase().includes(p) ||
+                  ptNorm.includes(normalizeSearchText(p))
               )
             ) {
               matchedSystems.add(item.system);

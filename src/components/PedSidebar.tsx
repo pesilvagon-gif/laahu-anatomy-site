@@ -10,7 +10,13 @@ import {
   Sparkles,
   X
 } from "lucide-react";
-import { extractLaterality, lookupMuscleAnatomy } from "../data/muscleAnatomy";
+import { lookupMuscleAnatomy } from "../data/muscleAnatomy";
+import {
+  getDisplayNamePtBr,
+  normalizeSearchText,
+  translateRegionPtBr,
+  translateSystemPtBr
+} from "../lib/anatomyPtBr";
 import {
   matchFunctionalGroups,
   resolveFunctionalGroupIds,
@@ -34,15 +40,12 @@ const SYS_SHORT: Record<AnatomySystem, string> = {
   Other: "Outro"
 };
 
-function stripAccents(s: string): string {
-  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-}
-
 function getDisplayLabel(item: AnatomyNodeMeta): string {
-  const { entry } = lookupMuscleAnatomy(item.name, item.anatomical_name);
-  if (!entry) return item.anatomical_name;
-  const lat = extractLaterality(item.name, item.side);
-  return lat.code === "C" ? entry.namePt : `${entry.namePt} (${lat.shortPt})`;
+  return getDisplayNamePtBr(item.name, {
+    side: item.side,
+    includeSide: true,
+    fallbackName: item.anatomical_name
+  });
 }
 
 interface PedSidebarProps {
@@ -101,19 +104,19 @@ export function PedSidebar({
       ? []
       : modules.filter((m) => m.category === categoryTab);
 
-  // Índice pré-computado com nomes em PT, Latim e Inglês sem acentos para busca instantânea
+  // Índice pré-computado com nomes em PT-BR, Latim e Inglês sem acentos para busca bilíngue instantânea
   const enrichedCatalog = useMemo(() => {
     return catalog.map((item) => {
       const { entry } = lookupMuscleAnatomy(item.name, item.anatomical_name);
       const label = getDisplayLabel(item);
-      const searchIndex = stripAccents(
-        `${label} ${entry?.latinName ?? ""} ${item.anatomical_name} ${item.latin_name} ${item.name} ${item.kind_pt}`
+      const searchIndex = normalizeSearchText(
+        `${label} ${entry?.latinName ?? ""} ${item.anatomical_name} ${item.latin_name} ${item.name} ${item.kind_pt} ${translateRegionPtBr(item.region)} ${translateSystemPtBr(item.system)}`
       );
       return { item, label, searchIndex };
     });
   }, [catalog]);
 
-  const qNorm = stripAccents(searchQuery.trim());
+  const qNorm = normalizeSearchText(searchQuery);
 
   const searchResults = useMemo(() => {
     if (!qNorm) return [];

@@ -13,28 +13,21 @@ import {
 } from "lucide-react";
 import {
   extractLaterality,
-  formatFallbackStructureName,
   lookupMuscleAnatomy
 } from "../data/muscleAnatomy";
+import {
+  getDisplayNamePtBr,
+  translateRegionPtBr,
+  translateSystemPtBr
+} from "../lib/anatomyPtBr";
 import {
   segmentNeurovascularText,
   type NeurovascularSystem
 } from "../data/neurovascular";
 import type {
   AnatomyNodeMeta,
-  AnatomySystem,
   SelectionFocusMode
 } from "../types/anatomy";
-
-const SYSTEM_LABELS: Record<AnatomySystem, string> = {
-  Skeletal: "Esquelético",
-  Muscular: "Muscular",
-  Vascular: "Cardiovascular",
-  Nervous: "Nervoso",
-  Visceral: "Visceral",
-  Lymphoid: "Linfoide",
-  Other: "Outro"
-};
 
 interface StructureInspectorProps {
   selectedItems: AnatomyNodeMeta[];
@@ -129,8 +122,11 @@ export function StructureInspector({
   const { entry } = lookupMuscleAnatomy(activeItem.name, activeItem.anatomical_name);
   const laterality = extractLaterality(activeItem.name, activeItem.side);
 
-  const displayNamePt =
-    entry?.namePt ?? formatFallbackStructureName(activeItem.anatomical_name || activeItem.name);
+  const displayNamePt = getDisplayNamePtBr(activeItem.name, {
+    side: activeItem.side,
+    includeSide: false,
+    fallbackName: activeItem.anatomical_name
+  });
   const displayLatin =
     entry?.latinName ??
     (activeItem.latin_name && activeItem.latin_name !== "—" ? activeItem.latin_name : null);
@@ -227,11 +223,12 @@ export function StructureInspector({
             {!lockSelectionControls && selectedItems.length > 1 && (
               <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-slate-800/80 bg-slate-950/30 px-3.5 py-2.5 max-h-28 overflow-y-auto">
                 {selectedItems.map((item) => {
-                  const itemLookup = lookupMuscleAnatomy(item.name, item.anatomical_name);
                   const itemLat = extractLaterality(item.name, item.side);
-                  const shortTitle =
-                    itemLookup.entry?.namePt.replace(/^Músculos?\s+/i, "") ??
-                    formatFallbackStructureName(item.anatomical_name || item.name);
+                  const shortTitle = getDisplayNamePtBr(item.name, {
+                    side: item.side,
+                    includeSide: false,
+                    fallbackName: item.anatomical_name
+                  }).replace(/^Músculos?\s+/i, "");
                   const isCurrent = item.id === activeItem.id;
 
                   return (
@@ -326,12 +323,12 @@ export function StructureInspector({
                   </span>
 
                   <span className="rounded-md bg-slate-800/90 px-2 py-0.5 text-[10px] font-medium text-slate-300">
-                    {SYSTEM_LABELS[activeItem.system] ?? activeItem.system}
+                    {translateSystemPtBr(activeItem.system)}
                   </span>
 
                   {activeItem.region && (
                     <span className="rounded-md bg-slate-800/60 px-2 py-0.5 text-[10px] text-slate-400">
-                      {activeItem.region}
+                      {translateRegionPtBr(activeItem.region)}
                     </span>
                   )}
                 </div>

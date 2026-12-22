@@ -10,6 +10,7 @@ import {
   SMALL_INTESTINE_JEJUNUM_FRACTION
 } from "../data/smallIntestine";
 import { splitSmallIntestineMesh } from "../utils/splitSmallIntestine";
+import { getDisplayNamePtBr, normalizeSearchText } from "../lib/anatomyPtBr";
 import type { CameraSnapshot } from "../utils/shareState";
 import type {
   AnatomyNodeMeta,
@@ -1377,11 +1378,18 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
       const badgeKey = id ? `${peelModeRef.current ? "peel:" : "sel:"}${id}` : null;
       if (badgeKey !== hoverIdRef.current) {
         hoverIdRef.current = badgeKey;
+        const hoverLabel = meta
+          ? getDisplayNamePtBr(meta.name, {
+              side: meta.side,
+              includeSide: true,
+              fallbackName: meta.anatomical_name
+            })
+          : null;
         setHoverName(
-          meta
+          hoverLabel
             ? peelModeRef.current
-              ? `Ocultar: ${meta.anatomical_name}`
-              : meta.anatomical_name
+              ? `Ocultar: ${hoverLabel}`
+              : hoverLabel
             : null
         );
         canvas.style.cursor = meta
@@ -1883,12 +1891,21 @@ export const AnatomyViewport = forwardRef<AnatomyViewportHandle, AnatomyViewport
 
       if (
         hasCaseHighlight &&
-        lowerPrefixes.some(
-          (p) =>
+        lowerPrefixes.some((p) => {
+          const ptNorm = normalizeSearchText(
+            getDisplayNamePtBr(meta.name, {
+              side: meta.side,
+              includeSide: false,
+              fallbackName: meta.anatomical_name
+            })
+          );
+          return (
             meta.name.toLowerCase().includes(p) ||
             meta.anatomical_name.toLowerCase().includes(p) ||
-            meta.group.toLowerCase().includes(p)
-        )
+            meta.group.toLowerCase().includes(p) ||
+            ptNorm.includes(normalizeSearchText(p))
+          );
+        })
       ) {
         const restList = Array.isArray(restMat) ? restMat : [restMat];
         const caseClones = restList.map((m) => {
